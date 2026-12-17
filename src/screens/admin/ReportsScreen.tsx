@@ -124,7 +124,7 @@ export function ReportsScreen() {
           summary: `${students.length} students • Total Outstanding: ${formatINR(
             totalOutstandingAll
           )}`,
-          headers: ['Reg No', 'Student', 'Stop', 'Total Paid', 'Outstanding'],
+          headers: ['Student', 'Department', 'Stop', 'Total Paid', 'Pending'],
           rows: students.map((st) => {
             const paid = payments
               .filter((p) => p.studentId === st.id && p.status === 'completed')
@@ -133,8 +133,8 @@ export function ReportsScreen() {
               .filter((b) => b.studentId === st.id)
               .reduce((s, b) => s + Math.max(0, b.remainingBalance), 0);
             return [
-              st.registerNumber,
               st.fullName,
+              st.department,
               st.pickupStopId ? stopMap.get(st.pickupStopId)?.name ?? '-' : 'Unassigned',
               formatINR(paid),
               formatINR(due),
@@ -155,7 +155,7 @@ export function ReportsScreen() {
             formatINR(b.totalPayable),
             formatINR(b.amountPaid),
             formatINR(b.remainingBalance),
-            b.status === 'partially_paid' ? 'PARTIAL' : 'PENDING',
+            b.remainingBalance > 0 ? 'PENDING' : 'PAID',
           ]),
         };
       }

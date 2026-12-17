@@ -88,9 +88,6 @@ function PayBillModalContent({
 }) {
   const { colors } = useTheme();
   const [selectedOption, setSelectedOption] = useState<StudentPayOption>('upi');
-  const [claimedAmount, setClaimedAmount] = useState(
-    bill ? String(Math.max(0, bill.remainingBalance)) : ''
-  );
   const [upiRef, setUpiRef] = useState('');
   const [notes, setNotes] = useState('');
   const [modalError, setModalError] = useState<string | null>(null);
@@ -109,7 +106,7 @@ function PayBillModalContent({
       upiId,
       payeeName: vanSettings?.ownerName ?? 'Van Owner',
       amount: amountToPay,
-      note: `${student?.registerNumber ?? 'Student'} ${formatMonthLabel(billingMonth)} Van Fee`,
+      note: `${student?.fullName ?? 'Student'} ${formatMonthLabel(billingMonth)} Van Fee`,
     });
     try {
       await Linking.openURL(uri);
@@ -130,7 +127,7 @@ function PayBillModalContent({
         {
           studentId: student.id,
           billId: bill.id,
-          claimedAmount: Number(claimedAmount),
+          claimedAmount: bill.remainingBalance,
           paymentMode: selectedOption,
           upiReference: selectedOption === 'upi' ? upiRef : '',
           notes,
@@ -388,7 +385,7 @@ function PayBillModalContent({
                       upiId={vanSettings?.ownerUpiId ?? ''}
                       payeeName={vanSettings?.ownerName ?? 'Van Owner'}
                       amount={amountToPay}
-                      note={`${student?.registerNumber ?? 'Student'} ${formatMonthLabel(
+                      note={`${student?.fullName ?? 'Student'} ${formatMonthLabel(
                         billingMonth
                       )} Van Fee`}
                       size={175}
@@ -422,14 +419,6 @@ function PayBillModalContent({
                   </Text>
                 </View>
               )}
-
-              <FormField
-                label="Amount Paid (₹)"
-                value={claimedAmount}
-                onChangeText={setClaimedAmount}
-                keyboardType="numeric"
-                required
-              />
 
               {selectedOption === 'upi' ? (
                 <FormField

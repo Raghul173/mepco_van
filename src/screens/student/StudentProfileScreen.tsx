@@ -69,7 +69,7 @@ export function StudentProfileScreen({ navigation }: { navigation: any }) {
                     {student.fullName}
                   </Text>
                   <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: 2 }}>
-                    {student.registerNumber} • {student.email}
+                    {student.email}
                   </Text>
                 </View>
               </View>

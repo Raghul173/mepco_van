@@ -118,14 +118,11 @@ export class MockDataService implements IDataService {
   private computeBillStatus(
     totalPayable: number,
     amountPaid: number,
-    dueDate: string,
-    referenceDate = getTodayIsoDate()
+    _dueDate: string,
+    _referenceDate = getTodayIsoDate()
   ): BillStatus {
     const remaining = Math.max(0, totalPayable - amountPaid);
-    if (remaining <= 0) return 'paid';
-    if (amountPaid > 0) return 'partially_paid';
-    if (dueDate < referenceDate) return 'overdue';
-    return 'unpaid';
+    return remaining <= 0 ? 'paid' : 'unpaid';
   }
 
   async loginAdmin(username: string, password: string): Promise<AuthUser> {
@@ -185,9 +182,8 @@ export class MockDataService implements IDataService {
   async registerStudent(input: RegisterStudentInput): Promise<AuthUser> {
     await this.delay();
     const cleanEmail = input.email.trim().toLowerCase();
-    const cleanReg = input.registerNumber.trim().toUpperCase();
+    const cleanReg = (input.registerNumber ?? '').trim().toUpperCase();
     if (!input.fullName.trim()) throw new ServiceError('Full name is required.');
-    if (!cleanReg) throw new ServiceError('College register number is required.');
     if (!input.department.trim()) throw new ServiceError('Department is required.');
     if (!input.academicYear.trim()) throw new ServiceError('Academic year is required.');
     if (!isValidMobile(input.studentMobile)) {
@@ -209,12 +205,12 @@ export class MockDataService implements IDataService {
       this.state.students.some(
         (s) =>
           s.email.toLowerCase() === cleanEmail ||
-          s.registerNumber.toUpperCase() === cleanReg ||
+          (cleanReg && (s.registerNumber ?? '').toUpperCase() === cleanReg) ||
           s.studentMobile === cleanMobile
       )
     ) {
       throw new ServiceError(
-        'A student with this email, register number, or mobile number is already registered.',
+        'A student with this email or mobile number is already registered.',
         'DUPLICATE'
       );
     }
@@ -227,7 +223,7 @@ export class MockDataService implements IDataService {
       id: studentId,
       userId,
       fullName: input.fullName.trim(),
-      registerNumber: cleanReg,
+      registerNumber: cleanReg || undefined,
       department: input.department.trim(),
       academicYear: input.academicYear.trim(),
       studentMobile: normalizeMobile(input.studentMobile),
@@ -257,7 +253,7 @@ export class MockDataService implements IDataService {
       recipientRole: 'admin',
       type: 'general',
       title: 'New Student Registered',
-      message: `${newStudent.fullName} (${newStudent.registerNumber}) created a student account.`,
+      message: `${newStudent.fullName} created a student account.`,
     });
 
     return {
@@ -344,9 +340,7 @@ export class MockDataService implements IDataService {
       (sum, b) => sum + Math.max(0, b.remainingBalance),
       0
     );
-    const overdueBills = this.state.bills.filter(
-      (b) => b.status === 'overdue' && b.remainingBalance > 0
-    );
+    const overdueBills = this.state.bills.filter((b) => b.remainingBalance > 0);
     const overdueAmount = overdueBills.reduce((sum, b) => sum + b.remainingBalance, 0);
     const unpaidStudentsCount = new Set(
       this.state.bills.filter((b) => b.remainingBalance > 0).map((b) => b.studentId)
@@ -607,9 +601,8 @@ export class MockDataService implements IDataService {
     await this.delay();
     this.assertAdmin(actor);
     const cleanEmail = input.email.trim().toLowerCase();
-    const cleanReg = input.registerNumber.trim().toUpperCase();
+    const cleanReg = (input.registerNumber ?? '').trim().toUpperCase();
     if (!input.fullName.trim()) throw new ServiceError('Full name is required.');
-    if (!cleanReg) throw new ServiceError('Register number is required.');
     if (!input.department.trim()) throw new ServiceError('Department is required.');
     if (!isValidMobile(input.studentMobile)) {
       throw new ServiceError('Valid 10-digit student mobile number required.');
@@ -624,13 +617,13 @@ export class MockDataService implements IDataService {
     if (
       this.state.students.some(
         (s) =>
-          s.registerNumber.toUpperCase() === cleanReg ||
           s.email.toLowerCase() === cleanEmail ||
+          (cleanReg && (s.registerNumber ?? '').toUpperCase() === cleanReg) ||
           s.studentMobile === cleanMobile
       )
     ) {
       throw new ServiceError(
-        'Duplicate student: register number, email, or mobile number already exists.',
+        'Duplicate student: email or mobile number already exists.',
         'DUPLICATE'
       );
     }
@@ -656,7 +649,7 @@ export class MockDataService implements IDataService {
       id: studentId,
       userId,
       fullName: input.fullName.trim(),
-      registerNumber: cleanReg,
+      registerNumber: cleanReg || undefined,
       department: input.department.trim(),
       academicYear: input.academicYear.trim(),
       studentMobile: normalizeMobile(input.studentMobile),
@@ -687,7 +680,7 @@ export class MockDataService implements IDataService {
       'STUDENT_CREATED',
       'students',
       student.id,
-      `Added student ${student.fullName} (${student.registerNumber}).`
+      `Added student ${student.fullName}.`
     );
     return { ...student };
   }
@@ -704,7 +697,7 @@ export class MockDataService implements IDataService {
 
     const current = this.state.students[idx];
     const nextEmail = (input.email ?? current.email).trim().toLowerCase();
-    const nextReg = (input.registerNumber ?? current.registerNumber).trim().toUpperCase();
+    const nextReg = (input.registerNumber ?? current.registerNumber ?? '').trim().toUpperCase();
 
     const nextMobile = input.studentMobile
       ? normalizeMobile(input.studentMobile)
@@ -714,12 +707,12 @@ export class MockDataService implements IDataService {
         (s) =>
           s.id !== studentId &&
           (s.email.toLowerCase() === nextEmail ||
-            s.registerNumber.toUpperCase() === nextReg ||
+            (nextReg && (s.registerNumber ?? '').toUpperCase() === nextReg) ||
             s.studentMobile === nextMobile)
       )
     ) {
       throw new ServiceError(
-        'Another student already uses this email, register number, or mobile number.',
+        'Another student already uses this email or mobile number.',
         'DUPLICATE'
       );
     }
@@ -761,7 +754,7 @@ export class MockDataService implements IDataService {
       ...current,
       ...input,
       email: nextEmail,
-      registerNumber: nextReg,
+      registerNumber: nextReg || undefined,
       studentMobile: input.studentMobile ? normalizeMobile(input.studentMobile) : current.studentMobile,
       parentMobile: input.parentMobile ? normalizeMobile(input.parentMobile) : current.parentMobile,
       pickupStopId: nextStopId,
@@ -852,7 +845,7 @@ export class MockDataService implements IDataService {
       'STUDENT_DELETED',
       'students',
       studentId,
-      `Removed student ${target.fullName} (${target.registerNumber}) from the van.`
+      `Removed student ${target.fullName} from the van.`
     );
   }
 
@@ -947,7 +940,7 @@ export class MockDataService implements IDataService {
       recipientRole: 'admin',
       type: 'general',
       title: `New Van Request — ${student.fullName}`,
-      message: `${student.fullName} (${student.registerNumber}) requested ${stop.name} (₹${stop.monthlyFee}/mo).`,
+      message: `${student.fullName} requested ${stop.name} (₹${stop.monthlyFee}/mo).`,
     });
     this.addAudit(
       actor,
@@ -1300,36 +1293,10 @@ export class MockDataService implements IDataService {
     return { ...updated };
   }
 
-  async markOverdueBills(referenceDate: string, actor: AuthUser): Promise<number> {
+  async markOverdueBills(_referenceDate: string, actor: AuthUser): Promise<number> {
     await this.delay();
     this.assertAdmin(actor);
-    let count = 0;
-    const now = new Date().toISOString();
-    this.state.bills = this.state.bills.map((bill) => {
-      if (bill.remainingBalance > 0 && bill.dueDate < referenceDate && bill.status !== 'overdue') {
-        count += 1;
-        this.addNotification({
-          recipientRole: 'student',
-          recipientStudentId: bill.studentId,
-          type: 'payment_overdue',
-          title: 'Payment Overdue Alert',
-          message: `Your ${formatMonthLabel(bill.billingMonth)} balance of ₹${bill.remainingBalance} is overdue (Due: ${bill.dueDate}).`,
-        });
-        return { ...bill, status: 'overdue', updatedAt: now };
-      }
-      return bill;
-    });
-
-    if (count > 0) {
-      this.addAudit(
-        actor,
-        'MARK_OVERDUE',
-        'monthly_bills',
-        referenceDate,
-        `Marked ${count} unpaid/partial bills as overdue as of ${referenceDate}.`
-      );
-    }
-    return count;
+    return 0;
   }
 
   async getPayments(filters?: { studentId?: string; billingMonth?: string }): Promise<Payment[]> {
@@ -1374,6 +1341,14 @@ export class MockDataService implements IDataService {
     }
 
     const amount = Math.round(input.amount);
+    if (bill.remainingBalance <= 0) {
+      throw new ServiceError('This bill is already paid in full.');
+    }
+    if (amount < bill.remainingBalance) {
+      throw new ServiceError(
+        `Partial payments are not supported. Full bill amount (₹${bill.remainingBalance}) is required.`
+      );
+    }
     if (amount > bill.remainingBalance && !input.allowOverpaymentCredit) {
       throw new ServiceError(
         `Amount (₹${amount}) exceeds remaining balance (₹${bill.remainingBalance}). Overpayment is blocked unless explicitly recorded as an adjustment credit.`,
@@ -1562,9 +1537,9 @@ export class MockDataService implements IDataService {
     if (!isPositiveAmount(input.claimedAmount)) {
       throw new ServiceError('Paid amount must be greater than ₹0.');
     }
-    if (input.claimedAmount > bill.remainingBalance) {
+    if (Math.round(input.claimedAmount) !== bill.remainingBalance) {
       throw new ServiceError(
-        `Claimed amount (₹${input.claimedAmount}) cannot exceed remaining balance (₹${bill.remainingBalance}).`
+        `Partial payments are not supported. Full bill amount (₹${bill.remainingBalance}) is required.`
       );
     }
     if (input.paymentMode === 'upi' && !input.upiReference.trim()) {
@@ -1755,12 +1730,9 @@ export class MockDataService implements IDataService {
       this.addNotification({
         recipientRole: 'student',
         recipientStudentId: bill.studentId,
-        type: bill.status === 'overdue' ? 'payment_overdue' : 'payment_reminder',
-        title:
-          bill.status === 'overdue'
-            ? `Overdue Fee Reminder (${formatMonthLabel(bill.billingMonth)})`
-            : `Fee Payment Reminder (${formatMonthLabel(bill.billingMonth)})`,
-        message: `Outstanding balance ₹${bill.remainingBalance} due by ${bill.dueDate}. Pay Cash/UPI to ${this.state.vanSettings.ownerName}.`,
+        type: 'payment_reminder',
+        title: `Fee Payment Reminder (${formatMonthLabel(bill.billingMonth)})`,
+        message: `Pending fee balance ₹${bill.remainingBalance}. Pay Cash/UPI to ${this.state.vanSettings.ownerName}.`,
       });
       sent += 1;
     }

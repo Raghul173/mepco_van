@@ -23,7 +23,7 @@ export function RevenueBarChart({
           <Text style={[styles.legendText, { color: colors.textMuted }]}>Billed</Text>
         </View>
         <View style={styles.legendItem}>
-          <View style={[styles.dot, { backgroundColor: colors.accent }]} />
+          <View style={[styles.dot, { backgroundColor: colors.primary }]} />
           <Text style={[styles.legendText, { color: colors.textMuted }]}>Collected</Text>
         </View>
       </View>
@@ -43,17 +43,17 @@ export function RevenueBarChart({
                   y={92 - billedH}
                   width={15}
                   height={billedH}
-                  rx={4}
+                  rx={7}
                   fill={colors.secondary}
-                  opacity={0.35}
+                  opacity={0.45}
                 />
                 <Rect
                   x={23}
                   y={92 - collectedH}
                   width={15}
                   height={collectedH}
-                  rx={4}
-                  fill={colors.accent}
+                  rx={7}
+                  fill={colors.primary}
                 />
               </Svg>
               <Text style={[styles.barLabel, { color: colors.textMuted }]}>

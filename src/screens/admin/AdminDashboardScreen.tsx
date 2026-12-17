@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import {
   RefreshControl,
   ScrollView,
@@ -11,197 +11,39 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   Armchair,
   Bell,
-  Check,
-  Clock,
+  Bus,
   IndianRupee,
   TrendingUp,
   UserX,
   Users,
-  X,
 } from 'lucide-react-native';
-import { ReceiptModal } from '../../components/ReceiptModal';
-import {
-  AppButton,
-  AppCard,
-  AppModal,
-  ErrorBanner,
-  FormField,
-  LoadingSkeleton,
-  StatusBadge,
-  SuccessBanner,
-} from '../../components/ui';
+import { ErrorBanner, LoadingSkeleton } from '../../components/ui';
 import { useApp } from '../../context/AppContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useAsyncData } from '../../hooks/useAsyncData';
 import { getDataService } from '../../services/serviceRegistry';
 import {
-  FeePaymentClaim,
-  MonthlyBill,
-  Payment,
-  PaymentMode,
-  Student,
-} from '../../types/domain';
-import {
-  formatDateDisplay,
   formatINR,
   formatMonthLabel,
   getCurrentBillingMonth,
-  getTodayIsoDate,
 } from '../../utils/formatters';
-import { generateId } from '../../utils/validators';
 import { radius, spacing } from '../../theme/theme';
 
-interface UnpaidRow {
-  student: Student;
-  bill: MonthlyBill;
-}
-
 export function AdminDashboardScreen({ navigation }: { navigation: any }) {
-  const { colors } = useTheme();
-  const { user, vanSettings, unreadNotifications, refreshVersion, notifyDataChanged } = useApp();
+  const { colors, isDark } = useTheme();
+  const { vanSettings, unreadNotifications, refreshVersion } = useApp();
 
   const currentMonth = useMemo(() => getCurrentBillingMonth(), []);
   const {
-    data,
+    data: metrics,
     loading,
     refreshing,
     error,
     reload: load,
-  } = useAsyncData(async () => {
-    const svc = getDataService();
-    const [metrics, students, bills, claims] = await Promise.all([
-      svc.getAdminDashboardMetrics(currentMonth),
-      svc.getStudents(),
-      svc.getMonthlyBills(),
-      svc.getFeePaymentClaims({ status: 'waiting' }),
-    ]);
-    return { metrics, students, bills, claims };
-  }, [currentMonth, refreshVersion]);
-
-  const metrics = data?.metrics ?? null;
-  const students = useMemo(() => data?.students ?? [], [data?.students]);
-  const bills = useMemo(() => data?.bills ?? [], [data?.bills]);
-  const waitingClaims = useMemo(() => data?.claims ?? [], [data?.claims]);
-
-  const studentMap = useMemo(() => new Map(students.map((s) => [s.id, s])), [students]);
-
-  const unpaidRows = useMemo<UnpaidRow[]>(() => {
-    return bills
-      .filter((b) => b.remainingBalance > 0)
-      .map((b) => ({
-        bill: b,
-        student: studentMap.get(b.studentId),
-      }))
-      .filter((row): row is UnpaidRow => Boolean(row.student));
-  }, [bills, studentMap]);
-
-  // Waiting Fee Paid Claims Review Modal (owner checks GPay & confirms/rejects)
-  const [claimsOpen, setClaimsOpen] = useState(false);
-  const [rejectTarget, setRejectTarget] = useState<FeePaymentClaim | null>(null);
-  const [rejectReason, setRejectReason] = useState('');
-  const [claimError, setClaimError] = useState<string | null>(null);
-  const [claimBusy, setClaimBusy] = useState(false);
-
-  // Record a Payment Modal (lists unpaid students -> pick one -> record manual payment)
-  const [recordOpen, setRecordOpen] = useState(false);
-  const [selectedUnpaid, setSelectedUnpaid] = useState<UnpaidRow | null>(null);
-  const [payAmount, setPayAmount] = useState('');
-  const [payMode, setPayMode] = useState<PaymentMode>('upi');
-  const [payUpiRef, setPayUpiRef] = useState('');
-  const [payDate, setPayDate] = useState(getTodayIsoDate());
-  const [payRemarks, setPayRemarks] = useState('');
-  const [idempotencyKey, setIdempotencyKey] = useState(() => generateId('idem'));
-  const [payError, setPayError] = useState<string | null>(null);
-  const [payBusy, setPayBusy] = useState(false);
-
-  const [bannerMsg, setBannerMsg] = useState<string | null>(null);
-  const [receiptPayment, setReceiptPayment] = useState<Payment | null>(null);
-
-  const openRecordPaymentModal = () => {
-    setSelectedUnpaid(null);
-    setPayError(null);
-    setPayDate(getTodayIsoDate());
-    setPayMode('upi');
-    setPayUpiRef('');
-    setPayRemarks('');
-    setIdempotencyKey(generateId('idem'));
-    setRecordOpen(true);
-  };
-
-  const handleChooseUnpaidStudent = (row: UnpaidRow) => {
-    setSelectedUnpaid(row);
-    setPayAmount(String(row.bill.remainingBalance));
-    setPayError(null);
-  };
-
-  const handleSaveManualPayment = async () => {
-    if (!user || !selectedUnpaid || payBusy) return;
-    setPayBusy(true);
-    setPayError(null);
-    try {
-      const res = await getDataService().recordManualPayment(
-        {
-          idempotencyKey,
-          studentId: selectedUnpaid.student.id,
-          billId: selectedUnpaid.bill.id,
-          amount: Number(payAmount),
-          paymentMode: payMode,
-          upiReference:
-            payMode === 'upi' || payMode === 'bank_transfer' ? payUpiRef : undefined,
-          paymentDate: payDate,
-          remarks: payRemarks,
-        },
-        user
-      );
-      setRecordOpen(false);
-      setSelectedUnpaid(null);
-      setReceiptPayment(res.payment);
-      setBannerMsg(
-        `Recorded ${formatINR(res.payment.amount)} for ${selectedUnpaid.student.fullName} (${res.payment.receiptNumber}).`
-      );
-      notifyDataChanged();
-    } catch (err) {
-      setPayError(err instanceof Error ? err.message : 'Unable to record payment.');
-    } finally {
-      setPayBusy(false);
-    }
-  };
-
-  const handleConfirmClaim = async (claim: FeePaymentClaim) => {
-    if (!user || claimBusy) return;
-    setClaimBusy(true);
-    setClaimError(null);
-    try {
-      const res = await getDataService().confirmFeePaymentClaim(claim.id, user);
-      setClaimsOpen(false);
-      setReceiptPayment(res.payment);
-      setBannerMsg(
-        `Confirmed ${formatINR(res.payment.amount)} paid by ${claim.studentName} (${res.payment.receiptNumber}).`
-      );
-      notifyDataChanged();
-    } catch (err) {
-      setClaimError(err instanceof Error ? err.message : 'Could not confirm payment.');
-    } finally {
-      setClaimBusy(false);
-    }
-  };
-
-  const handleRejectClaim = async () => {
-    if (!user || !rejectTarget || claimBusy) return;
-    setClaimBusy(true);
-    setClaimError(null);
-    try {
-      await getDataService().rejectFeePaymentClaim(rejectTarget.id, rejectReason, user);
-      setRejectTarget(null);
-      setRejectReason('');
-      setBannerMsg(`Marked ${rejectTarget.studentName}'s payment claim as not received.`);
-      notifyDataChanged();
-    } catch (err) {
-      setClaimError(err instanceof Error ? err.message : 'Could not reject claim.');
-    } finally {
-      setClaimBusy(false);
-    }
-  };
+  } = useAsyncData(
+    () => getDataService().getAdminDashboardMetrics(currentMonth),
+    [currentMonth, refreshVersion]
+  );
 
   return (
     <SafeAreaView
@@ -214,11 +56,17 @@ export function AdminDashboardScreen({ navigation }: { navigation: any }) {
           <RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} />
         }
       >
-        {/* Top Header: Van Name Only */}
+        {/* Top Header: Van Emblem + Van Name + Circular Bell with Red Badge */}
         <View style={styles.headerRow}>
-          <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
-            {vanSettings?.vanName ?? 'College Van'}
-          </Text>
+          <View style={styles.brandGroup}>
+            <View style={[styles.brandCircle, { backgroundColor: colors.primary }]}>
+              <Bus size={19} color={colors.white} />
+            </View>
+            <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
+              {vanSettings?.vanName ?? 'College Van'}
+            </Text>
+          </View>
+
           <TouchableOpacity
             onPress={() => navigation.navigate('More', { screen: 'Notifications' })}
             style={[
@@ -226,7 +74,7 @@ export function AdminDashboardScreen({ navigation }: { navigation: any }) {
               { backgroundColor: colors.card, borderColor: colors.border },
             ]}
           >
-            <Bell size={20} color={colors.primary} />
+            <Bell size={20} color={colors.text} />
             {unreadNotifications > 0 ? (
               <View style={[styles.bellBadge, { backgroundColor: colors.danger }]}>
                 <Text style={styles.bellBadgeText}>
@@ -238,325 +86,93 @@ export function AdminDashboardScreen({ navigation }: { navigation: any }) {
         </View>
 
         {error ? <ErrorBanner message={error} onRetry={() => void load()} /> : null}
-        {bannerMsg ? <SuccessBanner message={bannerMsg} /> : null}
 
         {loading && !metrics ? (
           <LoadingSkeleton />
         ) : metrics ? (
-          <>
-            {/* 6 KPI Boxes */}
+          <View
+            style={[
+              styles.analyticsContainer,
+              {
+                backgroundColor: isDark ? colors.cardAlt : '#F4FAFF',
+                borderColor: colors.border,
+              },
+            ]}
+          >
+            <View style={styles.sectionTop}>
+              <Text style={[styles.sectionTitle, { color: colors.text }]}>
+                Van Overview
+              </Text>
+              <Text style={[styles.sectionPill, { color: colors.primary }]}>
+                {formatMonthLabel(currentMonth)}
+              </Text>
+            </View>
+
             <View style={styles.kpiGrid}>
               <KpiCard
                 label="Total Students in Van"
                 value={String(metrics.activeStudents)}
                 sub={`${metrics.totalRegisteredStudents} registered`}
-                icon={<Users size={18} color={colors.secondary} />}
+                icon={<Users size={16} color={colors.secondary} />}
+                cardBg={isDark ? colors.card : '#FFFFFF'}
+                iconBg={isDark ? colors.infoBg : '#E0F2FE'}
+                borderTint={colors.border}
                 onPress={() => navigation.navigate('Students')}
               />
               <KpiCard
                 label="Not Paid Fees"
                 value={String(metrics.unpaidStudentsCount)}
                 sub="Students pending"
-                icon={<UserX size={18} color={colors.danger} />}
-                tone={metrics.unpaidStudentsCount > 0 ? 'danger' : 'neutral'}
-                onPress={openRecordPaymentModal}
+                icon={<UserX size={16} color={colors.danger} />}
+                cardBg={
+                  metrics.unpaidStudentsCount > 0
+                    ? isDark
+                      ? '#2C1421'
+                      : '#FFF1F2'
+                    : isDark
+                    ? colors.card
+                    : '#FFFFFF'
+                }
+                iconBg={colors.dangerBg}
+                borderTint={metrics.unpaidStudentsCount > 0 ? '#FECDD3' : colors.border}
+                valueColor={metrics.unpaidStudentsCount > 0 ? colors.danger : colors.text}
+                onPress={() => navigation.navigate('Payments')}
               />
               <KpiCard
                 label="Collected This Month"
                 value={formatINR(metrics.currentMonthCollection)}
                 sub={formatMonthLabel(currentMonth)}
-                icon={<IndianRupee size={18} color={colors.success} />}
-                tone="success"
+                icon={<IndianRupee size={16} color={colors.primary} />}
+                cardBg={isDark ? colors.card : '#EFF8FF'}
+                iconBg={isDark ? colors.demoBannerBg : '#EDE9FE'}
+                borderTint={isDark ? colors.border : '#BAE6FD'}
+                valueColor={colors.primary}
                 onPress={() => navigation.navigate('Payments')}
               />
               <KpiCard
                 label="Outstanding Amount"
                 value={formatINR(metrics.totalOutstandingAmount)}
                 sub="Pending balance"
-                icon={<TrendingUp size={18} color={colors.warning} />}
-                tone={metrics.totalOutstandingAmount > 0 ? 'warning' : 'neutral'}
+                icon={<TrendingUp size={16} color={colors.accent} />}
+                cardBg={isDark ? colors.card : '#F5F3FF'}
+                iconBg={isDark ? colors.demoBannerBg : '#EDE9FE'}
+                borderTint={isDark ? colors.border : '#DDD6FE'}
+                valueColor={colors.text}
                 onPress={() => navigation.navigate('Payments')}
-              />
-              <KpiCard
-                label="Waiting Fee Paid Req."
-                value={String(metrics.waitingFeeClaimsCount)}
-                sub="Tap to verify GPay"
-                icon={<Clock size={18} color={colors.secondary} />}
-                tone={metrics.waitingFeeClaimsCount > 0 ? 'warning' : 'neutral'}
-                onPress={() => {
-                  setClaimError(null);
-                  setRejectTarget(null);
-                  setClaimsOpen(true);
-                }}
               />
               <KpiCard
                 label="Available Seats"
                 value={String(metrics.availableSeats)}
-                sub={`${metrics.occupiedSeats}/${metrics.totalCapacity} occupied`}
-                icon={<Armchair size={18} color={colors.accent} />}
+                sub={`${metrics.occupiedSeats}/${metrics.totalCapacity} seats occupied`}
+                icon={<Armchair size={16} color={colors.secondary} />}
+                cardBg={isDark ? colors.card : '#FFFFFF'}
+                iconBg={isDark ? colors.infoBg : '#E0F2FE'}
+                borderTint={colors.border}
               />
             </View>
-
-            {/* Record a Payment Button */}
-            <AppButton
-              title="Record a Payment"
-              variant="primary"
-              style={{ marginTop: spacing.xl }}
-              icon={<IndianRupee size={18} color={colors.white} />}
-              onPress={openRecordPaymentModal}
-            />
-          </>
+          </View>
         ) : null}
       </ScrollView>
-
-      {/* Modal 1: Record a Payment (Pick Unpaid Student -> Enter Payment Details) */}
-      <AppModal
-        visible={recordOpen}
-        title={selectedUnpaid ? 'Confirm Manual Payment' : 'Select Unpaid Student'}
-        onClose={() => {
-          setRecordOpen(false);
-          setSelectedUnpaid(null);
-        }}
-      >
-        {payError ? <ErrorBanner message={payError} /> : null}
-        {!selectedUnpaid ? (
-          unpaidRows.length === 0 ? (
-            <Text style={{ color: colors.textMuted, fontSize: 14 }}>
-              All students have paid their fees!
-            </Text>
-          ) : (
-            <View style={{ gap: 10 }}>
-              <Text style={{ color: colors.textMuted, fontSize: 12 }}>
-                Choose a student who has not paid the fee to record their manual payment:
-              </Text>
-              {unpaidRows.map((row) => (
-                <TouchableOpacity
-                  key={row.bill.id}
-                  onPress={() => handleChooseUnpaidStudent(row)}
-                  style={[
-                    styles.selectRow,
-                    { backgroundColor: colors.cardAlt, borderColor: colors.border },
-                  ]}
-                >
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ color: colors.text, fontWeight: '700', fontSize: 14 }}>
-                      {row.student.fullName}
-                    </Text>
-                    <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: 2 }}>
-                      {row.student.registerNumber} • {formatMonthLabel(row.bill.billingMonth)}
-                    </Text>
-                  </View>
-                  <View style={{ alignItems: 'flex-end' }}>
-                    <Text style={{ color: colors.danger, fontWeight: '800', fontSize: 15 }}>
-                      {formatINR(row.bill.remainingBalance)}
-                    </Text>
-                    <StatusBadge
-                      label={row.bill.status === 'partially_paid' ? 'PARTIAL' : 'NOT PAID'}
-                      tone={row.bill.status === 'partially_paid' ? 'warning' : 'danger'}
-                    />
-                  </View>
-                </TouchableOpacity>
-              ))}
-            </View>
-          )
-        ) : (
-          <View>
-            <AppCard style={{ marginBottom: spacing.md, backgroundColor: colors.cardAlt }}>
-              <Text style={{ color: colors.text, fontWeight: '800', fontSize: 15 }}>
-                {selectedUnpaid.student.fullName} ({selectedUnpaid.student.registerNumber})
-              </Text>
-              <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: 2 }}>
-                {formatMonthLabel(selectedUnpaid.bill.billingMonth)} • Remaining Balance:{' '}
-                {formatINR(selectedUnpaid.bill.remainingBalance)}
-              </Text>
-            </AppCard>
-
-            <FormField
-              label="Amount Paid (₹)"
-              value={payAmount}
-              onChangeText={setPayAmount}
-              keyboardType="numeric"
-              required
-            />
-
-            <Text style={[styles.fieldLbl, { color: colors.text }]}>Payment Mode *</Text>
-            <View style={styles.modeRow}>
-              {(
-                [
-                  { k: 'upi', label: 'UPI / GPay' },
-                  { k: 'cash', label: 'Cash' },
-                  { k: 'bank_transfer', label: 'Bank' },
-                  { k: 'other', label: 'Other' },
-                ] as { k: PaymentMode; label: string }[]
-              ).map((m) => (
-                <TouchableOpacity
-                  key={m.k}
-                  onPress={() => setPayMode(m.k)}
-                  style={[
-                    styles.modeChip,
-                    {
-                      backgroundColor: payMode === m.k ? colors.primary : colors.cardAlt,
-                      borderColor: payMode === m.k ? colors.primary : colors.border,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={{
-                      color: payMode === m.k ? colors.white : colors.text,
-                      fontSize: 12,
-                      fontWeight: '700',
-                    }}
-                  >
-                    {m.label}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            {payMode === 'upi' || payMode === 'bank_transfer' ? (
-              <FormField
-                label="UPI / Transaction Reference (Optional)"
-                value={payUpiRef}
-                onChangeText={setPayUpiRef}
-                placeholder="e.g. GPAY4198223109"
-              />
-            ) : null}
-
-            <FormField
-              label="Payment Date (YYYY-MM-DD)"
-              value={payDate}
-              onChangeText={setPayDate}
-              required
-            />
-            <FormField
-              label="Remarks (Optional)"
-              value={payRemarks}
-              onChangeText={setPayRemarks}
-              placeholder="e.g. Verified in GPay / Received cash"
-            />
-
-            <View style={{ gap: 10 }}>
-              <AppButton
-                title="Confirm & Save Payment"
-                variant="accent"
-                loading={payBusy}
-                onPress={handleSaveManualPayment}
-              />
-              <AppButton
-                title="Choose Another Student"
-                variant="outline"
-                onPress={() => setSelectedUnpaid(null)}
-              />
-            </View>
-          </View>
-        )}
-      </AppModal>
-
-      {/* Modal 2: Waiting Fee Paid Requests (Owner Checks GPay & Confirms/Rejects) */}
-      <AppModal
-        visible={claimsOpen}
-        title="Waiting Fee Paid Requests"
-        onClose={() => {
-          setClaimsOpen(false);
-          setRejectTarget(null);
-        }}
-      >
-        {claimError ? <ErrorBanner message={claimError} /> : null}
-        {rejectTarget ? (
-          <View>
-            <Text style={{ color: colors.text, fontWeight: '700', marginBottom: 6 }}>
-              Reject {rejectTarget.studentName}&apos;s {formatINR(rejectTarget.claimedAmount)} claim
-            </Text>
-            <FormField
-              label="Reason"
-              value={rejectReason}
-              onChangeText={setRejectReason}
-              placeholder="e.g. Amount not received in GPay"
-              multiline
-              required
-            />
-            <View style={{ gap: 10 }}>
-              <AppButton
-                title="Confirm Not Received"
-                variant="danger"
-                loading={claimBusy}
-                onPress={handleRejectClaim}
-              />
-              <AppButton
-                title="Back"
-                variant="outline"
-                onPress={() => setRejectTarget(null)}
-              />
-            </View>
-          </View>
-        ) : waitingClaims.length === 0 ? (
-          <Text style={{ color: colors.textMuted, fontSize: 14 }}>
-            No waiting fee payment confirmation requests right now.
-          </Text>
-        ) : (
-          <View style={{ gap: 12 }}>
-            <Text style={{ color: colors.textMuted, fontSize: 12 }}>
-              Check your GPay / bank account and confirm whether the payment was received:
-            </Text>
-            {waitingClaims.map((claim) => (
-              <AppCard key={claim.id} style={{ backgroundColor: colors.cardAlt }}>
-                <View style={styles.claimTop}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ color: colors.text, fontWeight: '800', fontSize: 15 }}>
-                      {claim.studentName}
-                    </Text>
-                    <Text style={{ color: colors.textMuted, fontSize: 12 }}>
-                      {claim.registerNumber} • {formatMonthLabel(claim.billingMonth)}
-                    </Text>
-                  </View>
-                  <Text style={{ color: colors.primary, fontWeight: '800', fontSize: 17 }}>
-                    {formatINR(claim.claimedAmount)}
-                  </Text>
-                </View>
-
-                <Text style={{ color: colors.text, fontSize: 12, marginTop: 8 }}>
-                  Mode: {claim.paymentMode.toUpperCase()}
-                  {claim.upiReference ? ` • Ref: ${claim.upiReference}` : ''}
-                </Text>
-                <Text style={{ color: colors.textMuted, fontSize: 11, marginTop: 2 }}>
-                  Sent: {formatDateDisplay(claim.createdAt)}
-                  {claim.notes ? ` • ${claim.notes}` : ''}
-                </Text>
-
-                <View style={{ flexDirection: 'row', gap: 10, marginTop: spacing.md }}>
-                  <AppButton
-                    title="Confirm Paid"
-                    variant="accent"
-                    style={{ flex: 1, minHeight: 40 }}
-                    loading={claimBusy}
-                    icon={<Check size={15} color={colors.white} />}
-                    onPress={() => void handleConfirmClaim(claim)}
-                  />
-                  <AppButton
-                    title="Not Paid"
-                    variant="danger"
-                    style={{ flex: 1, minHeight: 40 }}
-                    icon={<X size={15} color={colors.white} />}
-                    onPress={() => {
-                      setRejectTarget(claim);
-                      setRejectReason('');
-                      setClaimError(null);
-                    }}
-                  />
-                </View>
-              </AppCard>
-            ))}
-          </View>
-        )}
-      </AppModal>
-
-      <ReceiptModal
-        visible={!!receiptPayment}
-        payment={receiptPayment}
-        student={receiptPayment ? studentMap.get(receiptPayment.studentId) : undefined}
-        settings={vanSettings}
-        onClose={() => setReceiptPayment(null)}
-      />
     </SafeAreaView>
   );
 }
@@ -566,45 +182,43 @@ function KpiCard({
   value,
   sub,
   icon,
-  tone = 'neutral',
+  cardBg,
+  iconBg,
+  borderTint,
+  valueColor,
   onPress,
 }: {
   label: string;
   value: string;
   sub: string;
   icon: React.ReactNode;
-  tone?: 'neutral' | 'success' | 'warning' | 'danger';
+  cardBg: string;
+  iconBg: string;
+  borderTint: string;
+  valueColor?: string;
   onPress?: () => void;
 }) {
   const { colors } = useTheme();
-  const accentBorder =
-    tone === 'danger'
-      ? colors.danger
-      : tone === 'warning'
-      ? colors.warning
-      : tone === 'success'
-      ? colors.success
-      : colors.border;
 
   return (
     <TouchableOpacity
-      activeOpacity={onPress ? 0.75 : 1}
+      activeOpacity={onPress ? 0.78 : 1}
       onPress={onPress}
       style={[
         styles.kpiCard,
         {
-          backgroundColor: colors.card,
-          borderColor: accentBorder,
+          backgroundColor: cardBg,
+          borderColor: borderTint,
         },
       ]}
     >
       <View style={styles.kpiTop}>
+        <View style={[styles.iconCircle, { backgroundColor: iconBg }]}>{icon}</View>
         <Text style={[styles.kpiLabel, { color: colors.textMuted }]} numberOfLines={2}>
           {label}
         </Text>
-        {icon}
       </View>
-      <Text style={[styles.kpiVal, { color: colors.text }]}>{value}</Text>
+      <Text style={[styles.kpiVal, { color: valueColor ?? colors.text }]}>{value}</Text>
       <Text style={[styles.kpiSub, { color: colors.textMuted }]}>{sub}</Text>
     </TouchableOpacity>
   );
@@ -612,7 +226,7 @@ function KpiCard({
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  scroll: { padding: spacing.lg, paddingBottom: 32 },
+  scroll: { padding: spacing.lg, paddingBottom: 112 },
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -620,27 +234,72 @@ const styles = StyleSheet.create({
     marginBottom: spacing.lg,
     gap: 12,
   },
-  title: { fontSize: 22, fontWeight: '800', flex: 1 },
+  brandGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flex: 1,
+  },
+  brandCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  title: { fontSize: 21, fontWeight: '800', flex: 1 },
   bellBtn: {
     width: 44,
     height: 44,
-    borderRadius: 12,
+    borderRadius: 22,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    shadowColor: '#0EA5E9',
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
   },
   bellBadge: {
     position: 'absolute',
-    top: -4,
-    right: -4,
-    minWidth: 18,
-    height: 18,
-    borderRadius: 9,
+    top: -3,
+    right: -2,
+    minWidth: 19,
+    height: 19,
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 4,
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
   },
   bellBadgeText: { color: '#fff', fontSize: 10, fontWeight: '800' },
+  analyticsContainer: {
+    borderRadius: radius.xl,
+    borderWidth: 1,
+    padding: 14,
+    shadowColor: '#0EA5E9',
+    shadowOpacity: 0.08,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 2,
+  },
+  sectionTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 4,
+    marginBottom: 12,
+  },
+  sectionTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+  },
+  sectionPill: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
   kpiGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -652,38 +311,22 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     borderWidth: 1,
     padding: spacing.md,
-    minHeight: 112,
+    minHeight: 120,
     justifyContent: 'space-between',
   },
   kpiTop: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    gap: 6,
-  },
-  kpiLabel: { fontSize: 12, fontWeight: '700', flex: 1 },
-  kpiVal: { fontSize: 22, fontWeight: '800', marginTop: 8 },
-  kpiSub: { fontSize: 11, marginTop: 2 },
-  selectRow: {
-    flexDirection: 'row',
     alignItems: 'center',
-    padding: spacing.md,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    gap: 10,
+    gap: 8,
   },
-  fieldLbl: { fontSize: 13, fontWeight: '600', marginBottom: 6 },
-  modeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: spacing.md },
-  modeChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: radius.md,
-    borderWidth: 1,
+  iconCircle: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  claimTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    gap: 10,
-  },
+  kpiLabel: { fontSize: 11, fontWeight: '700', flex: 1 },
+  kpiVal: { fontSize: 23, fontWeight: '800', marginTop: 10 },
+  kpiSub: { fontSize: 11, marginTop: 2, fontWeight: '500' },
 });

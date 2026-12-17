@@ -8,7 +8,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Plus, Trash2, User, UserPlus } from 'lucide-react-native';
+import { Check, ChevronDown, ChevronUp, Plus, Trash2, User, UserPlus } from 'lucide-react-native';
 import {
   AppButton,
   AppCard,
@@ -63,13 +63,13 @@ export function AdminStudentsScreen() {
   const [formModalOpen, setFormModalOpen] = useState(false);
   const [editingStudent, setEditingStudent] = useState<Student | null>(null);
   const [fullName, setFullName] = useState('');
-  const [registerNumber, setRegisterNumber] = useState('');
   const [department, setDepartment] = useState('');
   const [academicYear, setAcademicYear] = useState('I Year');
   const [studentMobile, setStudentMobile] = useState('');
   const [parentMobile, setParentMobile] = useState('');
   const [email, setEmail] = useState('');
   const [pickupStopId, setPickupStopId] = useState<string | null>(null);
+  const [stopDropdownOpen, setStopDropdownOpen] = useState(false);
   const [monthlyFee, setMonthlyFee] = useState('0');
   const [joiningDate, setJoiningDate] = useState(getTodayIsoDate());
   const [stopEffectiveDate, setStopEffectiveDate] = useState(getTodayIsoDate());
@@ -99,7 +99,6 @@ export function AdminStudentsScreen() {
       if (!q) return true;
       return (
         s.fullName.toLowerCase().includes(q) ||
-        s.registerNumber.toLowerCase().includes(q) ||
         s.department.toLowerCase().includes(q) ||
         s.email.toLowerCase().includes(q) ||
         s.studentMobile.includes(q)
@@ -111,7 +110,6 @@ export function AdminStudentsScreen() {
     if (!isAdmin) return;
     setEditingStudent(null);
     setFullName('');
-    setRegisterNumber('');
     setDepartment('');
     setAcademicYear('I Year');
     setStudentMobile('');
@@ -119,6 +117,7 @@ export function AdminStudentsScreen() {
     setEmail('');
     const firstStop = stops[0];
     setPickupStopId(firstStop ? firstStop.id : null);
+    setStopDropdownOpen(false);
     setMonthlyFee(firstStop ? String(firstStop.monthlyFee) : '0');
     setJoiningDate(getTodayIsoDate());
     setFormError(null);
@@ -129,13 +128,13 @@ export function AdminStudentsScreen() {
     if (!isAdmin) return;
     setEditingStudent(stu);
     setFullName(stu.fullName);
-    setRegisterNumber(stu.registerNumber);
     setDepartment(stu.department);
     setAcademicYear(stu.academicYear);
     setStudentMobile(stu.studentMobile);
     setParentMobile(stu.parentMobile);
     setEmail(stu.email);
     setPickupStopId(stu.pickupStopId);
+    setStopDropdownOpen(false);
     setMonthlyFee(String(stu.monthlyFee));
     setJoiningDate(stu.joiningDate);
     setStopEffectiveDate(getTodayIsoDate());
@@ -146,6 +145,7 @@ export function AdminStudentsScreen() {
 
   const handleSelectStopInForm = (stopId: string | null) => {
     setPickupStopId(stopId);
+    setStopDropdownOpen(false);
     if (stopId) {
       const stop = stopMap.get(stopId);
       if (stop) setMonthlyFee(String(stop.monthlyFee));
@@ -167,7 +167,6 @@ export function AdminStudentsScreen() {
           editingStudent.id,
           {
             fullName,
-            registerNumber,
             department,
             academicYear,
             studentMobile,
@@ -191,7 +190,6 @@ export function AdminStudentsScreen() {
         await svc.createStudent(
           {
             fullName,
-            registerNumber,
             department,
             academicYear,
             studentMobile,
@@ -219,7 +217,7 @@ export function AdminStudentsScreen() {
     if (!user || !isAdmin) return;
     Alert.alert(
       'Delete Student',
-      `Remove ${stu.fullName} (${stu.registerNumber}) from the van students list? Past completed payment receipts remain in audit logs.`,
+      `Remove ${stu.fullName} from the van students list? Past completed payment receipts remain in audit logs.`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -273,7 +271,7 @@ export function AdminStudentsScreen() {
         <SearchField
           value={search}
           onChangeText={setSearch}
-          placeholder="Search name, reg no, dept, mobile..."
+          placeholder="Search name, dept, mobile..."
         />
         <View style={{ marginTop: 8 }}>
           <FilterChips
@@ -318,7 +316,7 @@ export function AdminStudentsScreen() {
                         {item.fullName}
                       </Text>
                       <Text style={[styles.stuMeta, { color: colors.textMuted }]}>
-                        {item.registerNumber} • {item.department} ({item.academicYear})
+                        {item.department} ({item.academicYear}) • {item.studentMobile}
                       </Text>
                     </View>
                   </View>
@@ -365,8 +363,7 @@ export function AdminStudentsScreen() {
                 {selectedStudent.fullName}
               </Text>
               <Text style={[styles.detailSub, { color: colors.textMuted }]}>
-                {selectedStudent.registerNumber} • {selectedStudent.department} •{' '}
-                {selectedStudent.academicYear}
+                {selectedStudent.department} • {selectedStudent.academicYear}
               </Text>
             </View>
 
@@ -466,13 +463,6 @@ export function AdminStudentsScreen() {
       >
         {formError ? <ErrorBanner message={formError} /> : null}
         <FormField label="Full Name" value={fullName} onChangeText={setFullName} required />
-        <FormField
-          label="College Register Number"
-          value={registerNumber}
-          onChangeText={setRegisterNumber}
-          autoCapitalize="characters"
-          required
-        />
         <FormField label="Department" value={department} onChangeText={setDepartment} required />
 
         <Text style={[styles.pickLabel, { color: colors.text }]}>Academic Year</Text>
@@ -528,50 +518,83 @@ export function AdminStudentsScreen() {
         />
 
         <Text style={[styles.pickLabel, { color: colors.text }]}>Assign Pickup Stop</Text>
-        <View style={styles.chipsWrap}>
+        <View style={{ marginBottom: spacing.md }}>
           <TouchableOpacity
-            onPress={() => handleSelectStopInForm(null)}
+            onPress={() => setStopDropdownOpen((o) => !o)}
             style={[
-              styles.pickChip,
-              {
-                backgroundColor: pickupStopId === null ? colors.primary : colors.cardAlt,
-                borderColor: pickupStopId === null ? colors.primary : colors.border,
-              },
+              styles.dropdownTrigger,
+              { backgroundColor: colors.cardAlt, borderColor: colors.border },
             ]}
           >
-            <Text
-              style={{
-                color: pickupStopId === null ? colors.white : colors.text,
-                fontSize: 12,
-                fontWeight: '600',
-              }}
-            >
-              Unassigned
-            </Text>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: colors.text, fontSize: 14, fontWeight: '600' }}>
+                {pickupStopId && stopMap.get(pickupStopId)
+                  ? `${stopMap.get(pickupStopId)!.name} (${stopMap.get(pickupStopId)!.pickupTime}) • ${formatINR(
+                      stopMap.get(pickupStopId)!.monthlyFee
+                    )}`
+                  : 'Unassigned'}
+              </Text>
+            </View>
+            {stopDropdownOpen ? (
+              <ChevronUp size={18} color={colors.textMuted} />
+            ) : (
+              <ChevronDown size={18} color={colors.textMuted} />
+            )}
           </TouchableOpacity>
-          {stops.map((s) => (
-            <TouchableOpacity
-              key={s.id}
-              onPress={() => handleSelectStopInForm(s.id)}
+
+          {stopDropdownOpen ? (
+            <View
               style={[
-                styles.pickChip,
-                {
-                  backgroundColor: pickupStopId === s.id ? colors.primary : colors.cardAlt,
-                  borderColor: pickupStopId === s.id ? colors.primary : colors.border,
-                },
+                styles.dropdownMenu,
+                { backgroundColor: colors.card, borderColor: colors.border },
               ]}
             >
-              <Text
-                style={{
-                  color: pickupStopId === s.id ? colors.white : colors.text,
-                  fontSize: 12,
-                  fontWeight: '600',
-                }}
+              <TouchableOpacity
+                onPress={() => handleSelectStopInForm(null)}
+                style={[styles.dropdownItem, { borderBottomColor: colors.border }]}
               >
-                {s.name} ({formatINR(s.monthlyFee)})
-              </Text>
-            </TouchableOpacity>
-          ))}
+                <Text
+                  style={{
+                    color: pickupStopId === null ? colors.primary : colors.text,
+                    fontSize: 13,
+                    fontWeight: pickupStopId === null ? '700' : '500',
+                  }}
+                >
+                  Unassigned
+                </Text>
+                {pickupStopId === null ? <Check size={16} color={colors.primary} /> : null}
+              </TouchableOpacity>
+              {stops.map((s, idx) => (
+                <TouchableOpacity
+                  key={s.id}
+                  onPress={() => handleSelectStopInForm(s.id)}
+                  style={[
+                    styles.dropdownItem,
+                    {
+                      borderBottomColor: colors.border,
+                      borderBottomWidth: idx === stops.length - 1 ? 0 : 1,
+                    },
+                  ]}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text
+                      style={{
+                        color: pickupStopId === s.id ? colors.primary : colors.text,
+                        fontSize: 13,
+                        fontWeight: pickupStopId === s.id ? '700' : '600',
+                      }}
+                    >
+                      {s.name}
+                    </Text>
+                    <Text style={{ color: colors.textMuted, fontSize: 11, marginTop: 1 }}>
+                      {s.pickupTime} • {formatINR(s.monthlyFee)}/mo
+                    </Text>
+                  </View>
+                  {pickupStopId === s.id ? <Check size={16} color={colors.primary} /> : null}
+                </TouchableOpacity>
+              ))}
+            </View>
+          ) : null}
         </View>
 
         <FormField
@@ -645,7 +668,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
   },
   addBtnText: { color: '#fff', fontSize: 13, fontWeight: '700' },
-  list: { padding: spacing.lg, paddingBottom: 32 },
+  list: { padding: spacing.lg, paddingBottom: 112 },
   cardHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   avatar: {
     width: 38,
@@ -705,5 +728,29 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     borderWidth: 1,
     marginBottom: spacing.md,
+  },
+  dropdownTrigger: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    gap: 10,
+  },
+  dropdownMenu: {
+    marginTop: 6,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  dropdownItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderBottomWidth: 1,
   },
 });

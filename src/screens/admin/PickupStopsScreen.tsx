@@ -339,7 +339,7 @@ export function PickupStopsScreen() {
                   style={[styles.histRow, { borderBottomColor: colors.border }]}
                 >
                   <Text style={{ color: colors.text, fontWeight: '600', fontSize: 13 }}>
-                    {st.fullName} ({st.registerNumber})
+                    {st.fullName} ({st.department})
                   </Text>
                 </View>
               ))

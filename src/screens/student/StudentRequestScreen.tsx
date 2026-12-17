@@ -173,7 +173,6 @@ export function StudentRequestScreen() {
                 </Text>
                 <View style={[styles.prefillBox, { backgroundColor: colors.cardAlt }]}>
                   <PrefillRow label="Name" value={student.fullName} />
-                  <PrefillRow label="Register No" value={student.registerNumber} />
                   <PrefillRow
                     label="Dept & Year"
                     value={`${student.department} (${student.academicYear})`}
@@ -333,7 +332,7 @@ export function StudentRequestScreen() {
                 Please review your request before submitting
               </Text>
             </View>
-            <PrefillRow label="Student" value={`${student.fullName} (${student.registerNumber})`} />
+            <PrefillRow label="Student" value={student.fullName} />
             <PrefillRow label="Department" value={`${student.department} (${student.academicYear})`} />
             <PrefillRow label="Preferred Stop" value={selectedStop.name} />
             <PrefillRow label="Pickup Timing" value={selectedStop.pickupTime} />

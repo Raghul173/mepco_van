@@ -227,20 +227,8 @@ export function StudentPaymentsScreen() {
                         </Text>
                       </View>
                       <StatusBadge
-                        label={
-                          isPaid
-                            ? 'PAID'
-                            : b.status === 'partially_paid'
-                            ? 'PARTIAL'
-                            : 'NOT PAID'
-                        }
-                        tone={
-                          isPaid
-                            ? 'success'
-                            : b.status === 'partially_paid'
-                            ? 'warning'
-                            : 'danger'
-                        }
+                        label={isPaid ? 'PAID' : 'NOT PAID'}
+                        tone={isPaid ? 'success' : 'danger'}
                       />
                     </View>
                     <View style={[styles.billNums, { borderTopColor: colors.border }]}>

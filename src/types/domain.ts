@@ -16,7 +16,7 @@ export type RequestStatus =
 
 export type RequestType = 'new_service' | 'stop_change';
 
-export type BillStatus = 'paid' | 'partially_paid' | 'unpaid' | 'overdue';
+export type BillStatus = 'paid' | 'unpaid';
 
 export type PaymentMode = 'cash' | 'upi' | 'bank_transfer' | 'other';
 
@@ -89,7 +89,7 @@ export interface Student {
   id: string;
   userId?: string;
   fullName: string;
-  registerNumber: string;
+  registerNumber?: string;
   department: string;
   academicYear: string;
   studentMobile: string;
@@ -108,7 +108,7 @@ export interface TransportationRequest {
   id: string;
   studentId: string;
   studentName: string;
-  registerNumber: string;
+  registerNumber?: string;
   department: string;
   academicYear: string;
   studentMobile: string;
@@ -183,7 +183,7 @@ export interface FeePaymentClaim {
   id: string;
   studentId: string;
   studentName: string;
-  registerNumber: string;
+  registerNumber?: string;
   billId: string;
   billingMonth: string;
   claimedAmount: number;
@@ -236,7 +236,7 @@ export interface AdminDashboardMetrics {
   overduePaymentsCount: number;
   overdueAmount: number;
   recentStudents: Student[];
-  recentPayments: (Payment & { studentName: string; registerNumber: string })[];
+  recentPayments: (Payment & { studentName: string; registerNumber?: string })[];
   monthlyRevenueSeries: { month: string; label: string; collected: number; billed: number }[];
   stopDistribution: { stopId: string; stopName: string; count: number; capacity: number; fee: number }[];
 }

@@ -98,16 +98,12 @@ export function StudentHomeScreen({ navigation }: { navigation: any }) {
     ? 'NO BILL YET'
     : currentBill.remainingBalance <= 0
     ? 'PAID'
-    : currentBill.status === 'partially_paid'
-    ? 'PARTIAL (NOT PAID)'
     : 'NOT PAID';
 
   const currentFeeTone = !currentBill
     ? 'info'
     : currentBill.remainingBalance <= 0
     ? 'success'
-    : currentBill.status === 'partially_paid'
-    ? 'warning'
     : 'danger';
 
   return (
@@ -131,7 +127,7 @@ export function StudentHomeScreen({ navigation }: { navigation: any }) {
             </Text>
             {student ? (
               <Text style={[styles.sub, { color: colors.textMuted }]}>
-                {student.registerNumber} • {student.department} ({student.academicYear})
+                {student.department} ({student.academicYear})
               </Text>
             ) : null}
           </View>

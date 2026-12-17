@@ -402,6 +402,7 @@ export function AppModal({
             { backgroundColor: colors.card, borderColor: colors.border },
           ]}
         >
+          <View style={[styles.dragHandle, { backgroundColor: colors.border }]} />
           <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
             <Text style={[styles.modalTitle, { color: colors.text }]}>{title}</Text>
             <TouchableOpacity onPress={onClose} hitSlop={10}>
@@ -442,10 +443,10 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     borderWidth: 1,
     padding: spacing.lg,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
+    shadowColor: '#0EA5E9',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
     elevation: 2,
   },
   sectionHeader: {
@@ -478,7 +479,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   button: {
-    minHeight: 46,
+    minHeight: 48,
     borderRadius: radius.md,
     alignItems: 'center',
     justifyContent: 'center',
@@ -517,9 +518,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     borderWidth: 1,
-    borderRadius: radius.md,
-    paddingHorizontal: 12,
-    height: 44,
+    borderRadius: radius.full,
+    paddingHorizontal: 14,
+    height: 46,
   },
   searchInput: {
     flex: 1,
@@ -590,6 +591,13 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: radius.xl,
     borderTopRightRadius: radius.xl,
     borderTopWidth: 1,
+  },
+  dragHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    alignSelf: 'center',
+    marginTop: 10,
   },
   modalHeader: {
     flexDirection: 'row',

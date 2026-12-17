@@ -151,7 +151,7 @@ export function AdminRequestsScreen() {
                     {item.studentName}
                   </Text>
                   <Text style={[styles.meta, { color: colors.textMuted }]}>
-                    {item.registerNumber} • {formatMonthLabel(item.billingMonth)}
+                    {formatMonthLabel(item.billingMonth)}
                   </Text>
                 </View>
                 <View style={{ alignItems: 'flex-end', gap: 4 }}>

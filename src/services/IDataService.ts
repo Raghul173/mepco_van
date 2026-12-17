@@ -19,7 +19,7 @@ import {
 
 export interface RegisterStudentInput {
   fullName: string;
-  registerNumber: string;
+  registerNumber?: string;
   department: string;
   academicYear: string;
   studentMobile: string;
@@ -30,7 +30,7 @@ export interface RegisterStudentInput {
 
 export interface CreateStudentInput {
   fullName: string;
-  registerNumber: string;
+  registerNumber?: string;
   department: string;
   academicYear: string;
   studentMobile: string;

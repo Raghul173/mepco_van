@@ -1,17 +1,13 @@
 import React from 'react';
+import { StyleSheet, View } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-  ClipboardList,
-  CreditCard,
-  History,
-  Home,
   IndianRupee,
   LayoutDashboard,
   MoreHorizontal,
-  User,
   Users,
 } from 'lucide-react-native';
 import { useApp } from '../context/AppContext';
@@ -19,22 +15,15 @@ import { useTheme } from '../context/ThemeContext';
 import { AdminDashboardScreen } from '../screens/admin/AdminDashboardScreen';
 import { AdminMoreScreen } from '../screens/admin/AdminMoreScreen';
 import { AdminPaymentsScreen } from '../screens/admin/AdminPaymentsScreen';
-import { AdminRequestsScreen } from '../screens/admin/AdminRequestsScreen';
 import { AdminStudentsScreen } from '../screens/admin/AdminStudentsScreen';
 import { PickupStopsScreen } from '../screens/admin/PickupStopsScreen';
 import { ReportsScreen } from '../screens/admin/ReportsScreen';
 import { VanSettingsScreen } from '../screens/admin/VanSettingsScreen';
 import { AuthScreen } from '../screens/auth/AuthScreen';
 import { NotificationsScreen } from '../screens/shared/NotificationsScreen';
-import { StudentHistoryScreen } from '../screens/student/StudentHistoryScreen';
-import { StudentHomeScreen } from '../screens/student/StudentHomeScreen';
-import { StudentPaymentsScreen } from '../screens/student/StudentPaymentsScreen';
-import { StudentProfileScreen } from '../screens/student/StudentProfileScreen';
 
 const AdminTab = createBottomTabNavigator();
 const AdminMoreStack = createNativeStackNavigator();
-const StudentTab = createBottomTabNavigator();
-const StudentProfileStack = createNativeStackNavigator();
 
 function AdminMoreNavigator() {
   const { colors } = useTheme();
@@ -75,10 +64,31 @@ function AdminMoreNavigator() {
   );
 }
 
+function DockIcon({
+  focused,
+  children,
+}: {
+  focused: boolean;
+  children: React.ReactNode;
+}) {
+  const { colors } = useTheme();
+  return (
+    <View
+      style={[
+        styles.dockPill,
+        focused && { backgroundColor: colors.primary },
+      ]}
+    >
+      {children}
+    </View>
+  );
+}
+
 function AdminTabs() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
-  const bottomPad = Math.max(8, insets.bottom);
+  const bottomOffset = Math.max(12, insets.bottom + 6);
+
   return (
     <AdminTab.Navigator
       screenOptions={{
@@ -86,127 +96,72 @@ function AdminTabs() {
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.textMuted,
         tabBarStyle: {
+          position: 'absolute',
+          left: 20,
+          right: 20,
+          bottom: bottomOffset,
+          height: 64,
+          borderRadius: 32,
           backgroundColor: colors.card,
-          borderTopColor: colors.border,
-          height: 54 + bottomPad,
-          paddingBottom: bottomPad,
+          borderTopWidth: 1,
+          borderWidth: 1,
+          borderColor: colors.border,
           paddingTop: 6,
+          paddingBottom: 6,
+          shadowColor: '#0EA5E9',
+          shadowOpacity: 0.16,
+          shadowRadius: 16,
+          shadowOffset: { width: 0, height: 6 },
+          elevation: 8,
         },
-        tabBarLabelStyle: { fontSize: 11, fontWeight: '700' },
+        tabBarLabelStyle: { fontSize: 10, fontWeight: '700', marginTop: 2 },
       }}
     >
       <AdminTab.Screen
         name="Dashboard"
         component={AdminDashboardScreen}
         options={{
-          tabBarIcon: ({ color, size }) => <LayoutDashboard size={size} color={color} />,
+          tabBarIcon: ({ focused, color }) => (
+            <DockIcon focused={focused}>
+              <LayoutDashboard size={19} color={focused ? colors.white : color} />
+            </DockIcon>
+          ),
         }}
       />
       <AdminTab.Screen
         name="Students"
         component={AdminStudentsScreen}
         options={{
-          tabBarIcon: ({ color, size }) => <Users size={size} color={color} />,
-        }}
-      />
-      <AdminTab.Screen
-        name="Requests"
-        component={AdminRequestsScreen}
-        options={{
-          tabBarIcon: ({ color, size }) => <ClipboardList size={size} color={color} />,
+          tabBarIcon: ({ focused, color }) => (
+            <DockIcon focused={focused}>
+              <Users size={19} color={focused ? colors.white : color} />
+            </DockIcon>
+          ),
         }}
       />
       <AdminTab.Screen
         name="Payments"
         component={AdminPaymentsScreen}
         options={{
-          tabBarIcon: ({ color, size }) => <IndianRupee size={size} color={color} />,
+          tabBarIcon: ({ focused, color }) => (
+            <DockIcon focused={focused}>
+              <IndianRupee size={19} color={focused ? colors.white : color} />
+            </DockIcon>
+          ),
         }}
       />
       <AdminTab.Screen
         name="More"
         component={AdminMoreNavigator}
         options={{
-          tabBarIcon: ({ color, size }) => <MoreHorizontal size={size} color={color} />,
+          tabBarIcon: ({ focused, color }) => (
+            <DockIcon focused={focused}>
+              <MoreHorizontal size={19} color={focused ? colors.white : color} />
+            </DockIcon>
+          ),
         }}
       />
     </AdminTab.Navigator>
-  );
-}
-
-function StudentProfileNavigator() {
-  const { colors } = useTheme();
-  return (
-    <StudentProfileStack.Navigator
-      screenOptions={{
-        headerStyle: { backgroundColor: colors.primary },
-        headerTintColor: '#FFFFFF',
-        headerTitleStyle: { fontWeight: '700' },
-      }}
-    >
-      <StudentProfileStack.Screen
-        name="StudentProfileHome"
-        component={StudentProfileScreen}
-        options={{ headerShown: false }}
-      />
-      <StudentProfileStack.Screen
-        name="Notifications"
-        component={NotificationsScreen}
-        options={{ title: 'Notifications' }}
-      />
-    </StudentProfileStack.Navigator>
-  );
-}
-
-function StudentTabs() {
-  const { colors } = useTheme();
-  const insets = useSafeAreaInsets();
-  const bottomPad = Math.max(8, insets.bottom);
-  return (
-    <StudentTab.Navigator
-      screenOptions={{
-        headerShown: false,
-        tabBarActiveTintColor: colors.secondary,
-        tabBarInactiveTintColor: colors.textMuted,
-        tabBarStyle: {
-          backgroundColor: colors.card,
-          borderTopColor: colors.border,
-          height: 54 + bottomPad,
-          paddingBottom: bottomPad,
-          paddingTop: 6,
-        },
-        tabBarLabelStyle: { fontSize: 11, fontWeight: '700' },
-      }}
-    >
-      <StudentTab.Screen
-        name="Home"
-        component={StudentHomeScreen}
-        options={{
-          tabBarIcon: ({ color, size }) => <Home size={size} color={color} />,
-        }}
-      />
-      <StudentTab.Screen
-        name="Payments"
-        component={StudentPaymentsScreen}
-        options={{
-          tabBarIcon: ({ color, size }) => <CreditCard size={size} color={color} />,
-        }}
-      />
-      <StudentTab.Screen
-        name="History"
-        component={StudentHistoryScreen}
-        options={{
-          tabBarIcon: ({ color, size }) => <History size={size} color={color} />,
-        }}
-      />
-      <StudentTab.Screen
-        name="Profile"
-        component={StudentProfileNavigator}
-        options={{
-          tabBarIcon: ({ color, size }) => <User size={size} color={color} />,
-        }}
-      />
-    </StudentTab.Navigator>
   );
 }
 
@@ -214,7 +169,17 @@ export function RootNavigator() {
   const { user } = useApp();
   return (
     <NavigationContainer>
-      {!user ? <AuthScreen /> : user.role === 'admin' ? <AdminTabs /> : <StudentTabs />}
+      {user?.role === 'admin' ? <AdminTabs /> : <AuthScreen />}
     </NavigationContainer>
   );
 }
+
+const styles = StyleSheet.create({
+  dockPill: {
+    width: 44,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});

@@ -76,9 +76,8 @@ export function AdminPaymentsScreen() {
   const [includeCarryForward, setIncludeCarryForward] = useState(false);
   const [genBusy, setGenBusy] = useState(false);
 
-  // Mark as Paid modal (when clicking a pending student)
+  // Mark as Paid modal (when clicking a pending student - full payment only)
   const [markPaidBill, setMarkPaidBill] = useState<MonthlyBill | null>(null);
-  const [payAmount, setPayAmount] = useState('');
   const [payMode, setPayMode] = useState<PaymentMode>('upi');
   const [payUpiRef, setPayUpiRef] = useState('');
   const [payRemarks, setPayRemarks] = useState('');
@@ -120,7 +119,6 @@ export function AdminPaymentsScreen() {
     if (bill.remainingBalance <= 0) return;
     const now = new Date();
     setMarkPaidBill(bill);
-    setPayAmount(String(bill.remainingBalance));
     setPayMode('upi');
     setPayUpiRef('');
     setPayRemarks('');
@@ -145,7 +143,7 @@ export function AdminPaymentsScreen() {
           idempotencyKey,
           studentId: markPaidBill.studentId,
           billId: markPaidBill.id,
-          amount: Number(payAmount),
+          amount: markPaidBill.remainingBalance,
           paymentMode: payMode,
           upiReference: payMode === 'upi' || payMode === 'bank_transfer' ? payUpiRef : undefined,
           paymentDate: stampDate,
@@ -225,7 +223,6 @@ export function AdminPaymentsScreen() {
 
   const billBadgeTone = (status: MonthlyBill['status']) => {
     if (status === 'paid') return 'success';
-    if (status === 'partially_paid') return 'warning';
     return 'danger';
   };
 
@@ -349,17 +346,11 @@ export function AdminPaymentsScreen() {
                           {stu?.fullName ?? item.studentId}
                         </Text>
                         <Text style={[styles.meta, { color: colors.textMuted }]}>
-                          {stu?.registerNumber} • {item.stopNameSnapshot}
+                          {item.stopNameSnapshot}
                         </Text>
                       </View>
                       <StatusBadge
-                        label={
-                          isPending
-                            ? item.status === 'partially_paid'
-                              ? 'PARTIAL'
-                              : 'PENDING'
-                            : 'PAID'
-                        }
+                        label={isPending ? 'PENDING' : 'PAID'}
                         tone={billBadgeTone(item.status)}
                       />
                     </View>
@@ -479,11 +470,11 @@ export function AdminPaymentsScreen() {
                 {studentMap.get(markPaidBill.studentId)?.fullName ?? markPaidBill.studentId}
               </Text>
               <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: 2 }}>
-                {studentMap.get(markPaidBill.studentId)?.registerNumber} •{' '}
+                {studentMap.get(markPaidBill.studentId)?.department ?? ''} •{' '}
                 {formatMonthLabel(markPaidBill.billingMonth)}
               </Text>
-              <Text style={{ color: colors.danger, fontWeight: '800', fontSize: 14, marginTop: 6 }}>
-                Pending Balance: {formatINR(markPaidBill.remainingBalance)}
+              <Text style={{ color: colors.danger, fontWeight: '800', fontSize: 16, marginTop: 6 }}>
+                Full Amount to Pay: {formatINR(markPaidBill.remainingBalance)}
               </Text>
             </AppCard>
 
@@ -497,14 +488,6 @@ export function AdminPaymentsScreen() {
                 Auto Date &amp; Time Attached: {formatDateDisplay(autoDate)}, {autoTime}
               </Text>
             </View>
-
-            <FormField
-              label="Amount Paid (₹)"
-              value={payAmount}
-              onChangeText={setPayAmount}
-              keyboardType="numeric"
-              required
-            />
 
             <Text style={[styles.fieldLbl, { color: colors.text }]}>Payment Mode *</Text>
             <View style={styles.chipsWrap}>
@@ -677,7 +660,7 @@ const styles = StyleSheet.create({
   },
   tabText: { fontSize: 12, fontWeight: '700' },
   actionBar: { flexDirection: 'row', gap: 10, marginBottom: spacing.sm },
-  list: { padding: spacing.lg, paddingBottom: 32 },
+  list: { padding: spacing.lg, paddingBottom: 112 },
   rowBetween: {
     flexDirection: 'row',
     justifyContent: 'space-between',

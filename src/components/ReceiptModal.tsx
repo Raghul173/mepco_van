@@ -82,7 +82,7 @@ export function ReceiptModal({
         <View style={[styles.divider, { backgroundColor: colors.border }]} />
 
         <Row label="Student" value={student?.fullName ?? payment.studentId} />
-        <Row label="Register No" value={student?.registerNumber ?? '-'} />
+        <Row label="Department" value={student?.department ?? '-'} />
         <Row
           label="Payment Date & Time"
           value={

@@ -147,7 +147,7 @@ function MenuRow({
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  scroll: { padding: spacing.lg, paddingBottom: 32 },
+  scroll: { padding: spacing.lg, paddingBottom: 112 },
   title: { fontSize: 22, fontWeight: '800' },
   sub: { fontSize: 12, marginTop: 2 },
   menuRow: {

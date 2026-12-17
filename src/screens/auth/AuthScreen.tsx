@@ -1,97 +1,47 @@
 import React, { useState } from 'react';
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
+  StatusBar,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { GraduationCap, ShieldCheck } from 'lucide-react-native';
-import {
-  AppButton,
-  AppCard,
-  AppModal,
-  ErrorBanner,
-  FormField,
-  SuccessBanner,
-} from '../../components/ui';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Eye, EyeOff } from 'lucide-react-native';
+import { ErrorBanner } from '../../components/ui';
 import { useApp } from '../../context/AppContext';
-import { useTheme } from '../../context/ThemeContext';
-import { radius, spacing } from '../../theme/theme';
+import { spacing } from '../../theme/theme';
 
-type RoleTab = 'student' | 'admin';
+const HERO_PURPLE = '#6D28D9';
+const SHEET_BG = '#EAF5FF';
 
 export function AuthScreen() {
-  const { colors } = useTheme();
-  const {
-    loginAdmin,
-    loginStudentByMobile,
-    requestPasswordReset,
-    authLoading,
-  } = useApp();
+  const insets = useSafeAreaInsets();
+  const { loginAdmin, authLoading } = useApp();
 
-  const [roleTab, setRoleTab] = useState<RoleTab>('student');
-
-  // Admin Login fields
-  const [adminUsername, setAdminUsername] = useState('');
-  const [adminPassword, setAdminPassword] = useState('');
-
-  // Student Mobile Login field
-  const [studentLoginMobile, setStudentLoginMobile] = useState('');
-
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Forgot password modal (Admin)
-  const [forgotOpen, setForgotOpen] = useState(false);
-  const [forgotIdentifier, setForgotIdentifier] = useState('');
-  const [forgotStatus, setForgotStatus] = useState<string | null>(null);
-  const [forgotError, setForgotError] = useState<string | null>(null);
-  const [forgotBusy, setForgotBusy] = useState(false);
-
-  const switchRole = (next: RoleTab) => {
-    setRoleTab(next);
-    setError(null);
-  };
-
-  const handleAdminLogin = async () => {
+  const handleSignIn = async () => {
     setError(null);
     try {
-      await loginAdmin(adminUsername, adminPassword);
+      await loginAdmin(username, password);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to sign in.');
     }
   };
 
-  const handleStudentLogin = async () => {
-    setError(null);
-    try {
-      await loginStudentByMobile(studentLoginMobile);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Access Denied.');
-    }
-  };
-
-  const handleForgotSubmit = async () => {
-    setForgotError(null);
-    setForgotStatus(null);
-    setForgotBusy(true);
-    try {
-      await requestPasswordReset(forgotIdentifier, 'admin');
-      setForgotStatus(
-        `Password reset instructions prepared for ${forgotIdentifier.trim()}.`
-      );
-    } catch (err) {
-      setForgotError(err instanceof Error ? err.message : 'Failed to process request.');
-    } finally {
-      setForgotBusy(false);
-    }
-  };
-
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
+    <View style={[styles.root, { backgroundColor: HERO_PURPLE }]}>
+      <StatusBar barStyle="light-content" />
+
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -99,202 +49,196 @@ export function AuthScreen() {
         <ScrollView
           contentContainerStyle={styles.scroll}
           keyboardShouldPersistTaps="handled"
+          bounces={false}
         >
-          <Text style={[styles.pageTitle, { color: colors.text }]}>Login</Text>
+          {/* Purple Header with subtle layered geometric shapes */}
+          <View style={[styles.header, { paddingTop: Math.max(insets.top + 34, 58) }]}>
+            <View style={styles.shapeOne} />
+            <View style={styles.shapeTwo} />
+            <View style={styles.shapeThree} />
 
-          {/* Role Selector: Separate Admin Login & Student Login */}
-          <View
-            style={[
-              styles.roleToggle,
-              { backgroundColor: colors.card, borderColor: colors.border },
-            ]}
-          >
-            <TouchableOpacity
-              onPress={() => switchRole('student')}
-              style={[
-                styles.roleOption,
-                roleTab === 'student' && { backgroundColor: colors.primary },
-              ]}
-            >
-              <GraduationCap
-                size={18}
-                color={roleTab === 'student' ? colors.white : colors.textMuted}
-              />
-              <Text
-                style={[
-                  styles.roleText,
-                  { color: roleTab === 'student' ? colors.white : colors.textMuted },
-                ]}
-              >
-                Student Login
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              onPress={() => switchRole('admin')}
-              style={[
-                styles.roleOption,
-                roleTab === 'admin' && { backgroundColor: colors.primary },
-              ]}
-            >
-              <ShieldCheck
-                size={18}
-                color={roleTab === 'admin' ? colors.white : colors.textMuted}
-              />
-              <Text
-                style={[
-                  styles.roleText,
-                  { color: roleTab === 'admin' ? colors.white : colors.textMuted },
-                ]}
-              >
-                Admin Login
-              </Text>
-            </TouchableOpacity>
+            <Text style={styles.heroTitle}>SIGN IN!</Text>
+            <Text style={styles.heroSub}>To get started!</Text>
           </View>
 
-          {error ? <ErrorBanner message={error} /> : null}
+          {/* Rounded Light Sheet Container */}
+          <View
+            style={[
+              styles.sheet,
+              { paddingBottom: Math.max(insets.bottom + 28, 40) },
+            ]}
+          >
+            {error ? (
+              <View style={{ marginBottom: spacing.md }}>
+                <ErrorBanner message={error} />
+              </View>
+            ) : null}
 
-          {roleTab === 'admin' ? (
-            <AppCard>
-              <Text style={[styles.cardTitle, { color: colors.text }]}>
-                Admin Sign In
-              </Text>
+            <View style={styles.formStack}>
+              <View style={styles.inputCard}>
+                <TextInput
+                  value={username}
+                  onChangeText={setUsername}
+                  placeholder="Username"
+                  placeholderTextColor="#9CA3AF"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  returnKeyType="next"
+                  style={styles.input}
+                />
+              </View>
 
-              <FormField
-                label="Username"
-                value={adminUsername}
-                onChangeText={setAdminUsername}
-                placeholder="Enter admin username"
-                autoCapitalize="none"
-                required
-              />
-              <FormField
-                label="Password"
-                value={adminPassword}
-                onChangeText={setAdminPassword}
-                placeholder="Enter password"
-                secureTextEntry
-                required
-              />
-
-              <AppButton
-                title="Sign In"
-                onPress={handleAdminLogin}
-                loading={authLoading}
-              />
+              <View style={styles.inputCard}>
+                <TextInput
+                  value={password}
+                  onChangeText={setPassword}
+                  placeholder="Password"
+                  placeholderTextColor="#9CA3AF"
+                  secureTextEntry={!showPassword}
+                  autoCapitalize="none"
+                  returnKeyType="done"
+                  onSubmitEditing={() => void handleSignIn()}
+                  style={styles.input}
+                />
+                <TouchableOpacity
+                  onPress={() => setShowPassword((prev) => !prev)}
+                  hitSlop={10}
+                  style={styles.eyeBtn}
+                >
+                  {showPassword ? (
+                    <EyeOff size={20} color="#9CA3AF" />
+                  ) : (
+                    <Eye size={20} color="#9CA3AF" />
+                  )}
+                </TouchableOpacity>
+              </View>
 
               <TouchableOpacity
-                onPress={() => {
-                  setForgotIdentifier(adminUsername);
-                  setForgotError(null);
-                  setForgotStatus(null);
-                  setForgotOpen(true);
-                }}
-                style={styles.linkBtn}
+                activeOpacity={0.85}
+                disabled={authLoading}
+                onPress={() => void handleSignIn()}
+                style={[styles.signInBtn, authLoading && { opacity: 0.7 }]}
               >
-                <Text style={[styles.linkText, { color: colors.secondary }]}>
-                  Forgot Password?
-                </Text>
+                {authLoading ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.signInText}>Sign In</Text>
+                )}
               </TouchableOpacity>
-            </AppCard>
-          ) : (
-            <AppCard>
-              <Text style={[styles.cardTitle, { color: colors.text }]}>
-                Student Sign In
-              </Text>
-
-              <FormField
-                label="Mobile Number"
-                value={studentLoginMobile}
-                onChangeText={setStudentLoginMobile}
-                placeholder="Enter 10-digit mobile number"
-                keyboardType="phone-pad"
-                maxLength={10}
-                required
-              />
-
-              <AppButton
-                title="Sign In"
-                onPress={handleStudentLogin}
-                variant="secondary"
-                loading={authLoading}
-              />
-            </AppCard>
-          )}
+            </View>
+          </View>
         </ScrollView>
       </KeyboardAvoidingView>
-
-      <AppModal
-        visible={forgotOpen}
-        title="Reset Admin Password"
-        onClose={() => setForgotOpen(false)}
-      >
-        {forgotError ? <ErrorBanner message={forgotError} /> : null}
-        {forgotStatus ? <SuccessBanner message={forgotStatus} /> : null}
-        <FormField
-          label="Admin Username or Email"
-          value={forgotIdentifier}
-          onChangeText={setForgotIdentifier}
-          autoCapitalize="none"
-          required
-        />
-        <AppButton
-          title="Send Reset Instructions"
-          onPress={handleForgotSubmit}
-          loading={forgotBusy}
-        />
-      </AppModal>
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1 },
+  root: {
+    flex: 1,
+  },
   scroll: {
     flexGrow: 1,
-    justifyContent: 'center',
-    padding: spacing.lg,
-    paddingBottom: 40,
   },
-  pageTitle: {
-    fontSize: 26,
-    fontWeight: '800',
-    marginBottom: spacing.lg,
-    textAlign: 'center',
+  header: {
+    minHeight: 225,
+    paddingHorizontal: 30,
+    paddingBottom: 38,
+    justifyContent: 'flex-end',
+    overflow: 'hidden',
+    position: 'relative',
   },
-  roleToggle: {
-    flexDirection: 'row',
-    borderRadius: radius.md,
-    borderWidth: 1,
-    padding: 4,
-    marginBottom: spacing.md,
-    gap: 4,
+  shapeOne: {
+    position: 'absolute',
+    width: 190,
+    height: 190,
+    borderRadius: 34,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    top: -45,
+    left: -35,
+    transform: [{ rotate: '28deg' }],
   },
-  roleOption: {
+  shapeTwo: {
+    position: 'absolute',
+    width: 170,
+    height: 170,
+    borderRadius: 30,
+    backgroundColor: 'rgba(255, 255, 255, 0.07)',
+    top: 30,
+    right: -40,
+    transform: [{ rotate: '-22deg' }],
+  },
+  shapeThree: {
+    position: 'absolute',
+    width: 130,
+    height: 130,
+    borderRadius: 24,
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    bottom: -25,
+    left: '36%',
+    transform: [{ rotate: '42deg' }],
+  },
+  heroTitle: {
+    color: '#FFFFFF',
+    fontSize: 30,
+    fontWeight: '900',
+    letterSpacing: 0.6,
+  },
+  heroSub: {
+    color: '#E0F2FE',
+    fontSize: 15,
+    fontWeight: '600',
+    marginTop: 6,
+  },
+  sheet: {
     flex: 1,
+    backgroundColor: SHEET_BG,
+    borderTopLeftRadius: 36,
+    borderTopRightRadius: 36,
+    paddingHorizontal: 28,
+    paddingTop: 46,
+  },
+  formStack: {
+    gap: 18,
+  },
+  inputCard: {
     flexDirection: 'row',
     alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    height: 56,
+    paddingHorizontal: 18,
+    shadowColor: '#142B4A',
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 1,
+  },
+  input: {
+    flex: 1,
+    fontSize: 15,
+    color: '#172033',
+    fontWeight: '500',
+  },
+  eyeBtn: {
+    paddingLeft: 10,
+  },
+  signInBtn: {
+    backgroundColor: HERO_PURPLE,
+    height: 54,
+    borderRadius: 14,
+    alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 11,
-    borderRadius: radius.sm,
+    marginTop: 18,
+    shadowColor: HERO_PURPLE,
+    shadowOpacity: 0.25,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 3,
   },
-  roleText: {
-    fontSize: 14,
+  signInText: {
+    color: '#FFFFFF',
+    fontSize: 16,
     fontWeight: '700',
-  },
-  cardTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    marginBottom: spacing.md,
-  },
-  linkBtn: {
-    alignSelf: 'center',
-    marginTop: spacing.md,
-    paddingVertical: 4,
-  },
-  linkText: {
-    fontSize: 13,
-    fontWeight: '600',
   },
 });

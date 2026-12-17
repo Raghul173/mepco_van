@@ -175,14 +175,13 @@ test('6. Admin request rejection requires reason & notifies student', async () =
   assert.ok(notifs.some((n) => n.type === 'request_rejected'));
 });
 
-test('7. Admin manual student addition & duplicate check', async () => {
+test('7. Admin manual student addition without registerNumber & duplicate check', async () => {
   const svc = makeService();
   const admin = await svc.loginAdmin('admin', 'Admin@123');
 
   const added = await svc.createStudent(
     {
       fullName: 'Kiran Raj',
-      registerNumber: '23EEE011',
       department: 'EEE',
       academicYear: 'III Year',
       studentMobile: '9876541111',
@@ -195,17 +194,17 @@ test('7. Admin manual student addition & duplicate check', async () => {
     },
     admin
   );
-  assert.equal(added.registerNumber, '23EEE011');
+  assert.equal(added.fullName, 'Kiran Raj');
+  assert.equal(added.registerNumber, undefined);
 
   await assert.rejects(
     () =>
       svc.createStudent(
         {
           fullName: 'Dup',
-          registerNumber: '23EEE011',
           department: 'EEE',
           academicYear: 'III Year',
-          studentMobile: '9876541112',
+          studentMobile: '9876541111',
           parentMobile: '9876542223',
           email: 'dup@student.demo',
           pickupStopId: 'stop-1',
@@ -311,7 +310,7 @@ test('10. Monthly fee generation prevents duplicates and supports carry-forward'
   assert.equal(gen2.skipped, 4);
 });
 
-test('11, 12, 13, 14, 15, 16. Partial/full payments, idempotency, overpayment guard, receipt & reversal', async () => {
+test('11, 12, 13, 14, 15, 16. Full-only payments, partial payment blocked, idempotency, overpayment guard, receipt & reversal', async () => {
   const svc = makeService();
   const admin = await svc.loginAdmin('admin', 'Admin@123');
 
@@ -334,66 +333,70 @@ test('11, 12, 13, 14, 15, 16. Partial/full payments, idempotency, overpayment gu
     (err: unknown) => err instanceof ServiceError && err.code === 'OVERPAYMENT_BLOCKED'
   );
 
-  // Partial payment ₹500
-  const part = await svc.recordManualPayment(
-    {
-      idempotencyKey: 'k-part-1',
-      studentId: 'stu-4',
-      billId: 'bill-curr-4',
-      amount: 500,
-      paymentMode: 'cash',
-      paymentDate: '2026-12-12',
-      remarks: 'First installment',
-    },
-    admin
+  // Partial payment ₹500 is rejected when full payment is required
+  await assert.rejects(
+    () =>
+      svc.recordManualPayment(
+        {
+          idempotencyKey: 'k-part-1',
+          studentId: 'stu-4',
+          billId: 'bill-curr-4',
+          amount: 500,
+          paymentMode: 'cash',
+          paymentDate: '2026-12-12',
+          remarks: 'Partial attempt',
+        },
+        admin
+      ),
+    (err: unknown) =>
+      err instanceof ServiceError && err.message.toLowerCase().includes('partial')
   );
-  assert.equal(part.updatedBill.status, 'partially_paid');
-  assert.equal(part.updatedBill.remainingBalance, 600);
-  assert.ok(part.payment.receiptNumber.startsWith('CVM-'));
-  assert.ok(part.payment.paymentTime && /\d{2}:\d{2} (AM|PM)/.test(part.payment.paymentTime));
-  assert.match(getCurrentTimeDisplay(), /^\d{2}:\d{2} (AM|PM)$/);
 
-  // Idempotency returns same payment without double charging
-  const dupPart = await svc.recordManualPayment(
-    {
-      idempotencyKey: 'k-part-1',
-      studentId: 'stu-4',
-      billId: 'bill-curr-4',
-      amount: 500,
-      paymentMode: 'cash',
-      paymentDate: '2026-12-12',
-      remarks: 'Accidental double tap',
-    },
-    admin
-  );
-  assert.equal(dupPart.payment.id, part.payment.id);
-  assert.equal(dupPart.updatedBill.remainingBalance, 600);
-
-  // Remaining ₹600 full settlement
+  // Full settlement ₹1100
   const full = await svc.recordManualPayment(
     {
-      idempotencyKey: 'k-full-2',
+      idempotencyKey: 'k-full-1',
       studentId: 'stu-4',
       billId: 'bill-curr-4',
-      amount: 600,
+      amount: 1100,
       paymentMode: 'upi',
       upiReference: 'UPI99887766',
       paymentDate: '2026-12-14',
-      remarks: 'Final balance',
+      remarks: 'Full settlement',
     },
     admin
   );
   assert.equal(full.updatedBill.status, 'paid');
   assert.equal(full.updatedBill.remainingBalance, 0);
+  assert.ok(full.payment.receiptNumber.startsWith('CVM-'));
+  assert.ok(full.payment.paymentTime && /\d{2}:\d{2} (AM|PM)/.test(full.payment.paymentTime));
+  assert.match(getCurrentTimeDisplay(), /^\d{2}:\d{2} (AM|PM)$/);
 
-  // Reverse the ₹600 payment — never deleted, audit log created
+  // Idempotency returns same payment without double charging
+  const dupFull = await svc.recordManualPayment(
+    {
+      idempotencyKey: 'k-full-1',
+      studentId: 'stu-4',
+      billId: 'bill-curr-4',
+      amount: 1100,
+      paymentMode: 'upi',
+      upiReference: 'UPI99887766',
+      paymentDate: '2026-12-14',
+      remarks: 'Accidental double tap',
+    },
+    admin
+  );
+  assert.equal(dupFull.payment.id, full.payment.id);
+  assert.equal(dupFull.updatedBill.remainingBalance, 0);
+
+  // Reverse the ₹1100 payment — never deleted, audit log created
   const rev = await svc.reversePayment(
     { paymentId: full.payment.id, reason: 'UPI txn failed settlement' },
     admin
   );
   assert.equal(rev.reversedPayment.status, 'reversed');
-  assert.equal(rev.updatedBill.remainingBalance, 600);
-  assert.equal(rev.updatedBill.status, 'partially_paid');
+  assert.equal(rev.updatedBill.remainingBalance, 1100);
+  assert.equal(rev.updatedBill.status, 'unpaid');
 
   const logs = await svc.getAuditLogs();
   assert.ok(logs.some((l) => l.action === 'PAYMENT_REVERSED'));
@@ -582,7 +585,7 @@ test('21. Student fee-paid confirmation requests: submit, duplicate guard, admin
   assert.equal(confirmed.updatedBill.status, 'paid');
   assert.equal(confirmed.updatedBill.remainingBalance, 0);
 
-  // Admin rejects claim-1 with reason -> bill stays partially paid
+  // Admin rejects claim-1 with reason -> bill stays unpaid
   const rejected = await svc.rejectFeePaymentClaim('claim-1', 'Not received in GPay', admin);
   assert.equal(rejected.status, 'rejected');
 
@@ -650,7 +653,7 @@ test('23. Editing student stop updates fee from changed date while preserving ea
   );
   const stu2Curr = await svc.getMonthlyBills({ billingMonth: currentMonth, studentId: 'stu-2' });
   assert.equal(stu2Curr[0].totalPayable, 1000);
-  assert.equal(stu2Curr[0].remainingBalance, 400);
+  assert.equal(stu2Curr[0].remainingBalance, 1000);
 });
 
 test('24. Student Cash payment request requires no UPI details and marks bill paid once owner accepts', async () => {

@@ -65,7 +65,6 @@ export function buildPaymentReceiptHtml(
     <table>
       <tr><td class="label">Receipt Number</td><td class="val">${escapeHtml(payment.receiptNumber)}</td></tr>
       <tr><td class="label">Student Name</td><td class="val">${escapeHtml(student?.fullName ?? payment.studentId)}</td></tr>
-      <tr><td class="label">Register Number</td><td class="val">${escapeHtml(student?.registerNumber ?? '-')}</td></tr>
       <tr><td class="label">Department & Year</td><td class="val">${deptYear}</td></tr>
       <tr><td class="label">Billing Month</td><td class="val">${escapeHtml(formatMonthLabel(payment.billingMonth))}</td></tr>
       <tr><td class="label">Payment Date & Time</td><td class="val">${escapeHtml(
