@@ -8,7 +8,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { CalendarPlus, CheckCircle2, IndianRupee, Receipt, RotateCcw } from 'lucide-react-native';
+import { CalendarPlus, CheckCircle2, FileText, IndianRupee, Receipt, RotateCcw } from 'lucide-react-native';
 import { ReceiptModal } from '../../components/ReceiptModal';
 import {
   AppButton,
@@ -46,7 +46,7 @@ type PayTab = 'bills' | 'transactions';
 type BillFilter = 'all' | 'pending' | 'paid';
 
 export function AdminPaymentsScreen() {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const { user, vanSettings, refreshVersion, notifyDataChanged } = useApp();
 
   const currentMonth = useMemo(() => getCurrentBillingMonth(), []);
@@ -334,47 +334,89 @@ export function AdminPaymentsScreen() {
               const isPending = item.remainingBalance > 0;
               return (
                 <TouchableOpacity
-                  activeOpacity={isPending ? 0.78 : 1}
+                  activeOpacity={isPending ? 0.84 : 1}
                   onPress={() => {
                     if (isPending) openMarkAsPaidModal(item);
                   }}
+                  style={[
+                    styles.invoiceCard,
+                    { backgroundColor: colors.card, borderColor: colors.border },
+                  ]}
                 >
-                  <AppCard style={{ marginBottom: spacing.md }}>
-                    <View style={styles.rowBetween}>
-                      <View style={{ flex: 1 }}>
-                        <Text style={[styles.stuName, { color: colors.text }]}>
-                          {stu?.fullName ?? item.studentId}
-                        </Text>
-                        <Text style={[styles.meta, { color: colors.textMuted }]}>
-                          {item.stopNameSnapshot}
-                        </Text>
-                      </View>
-                      <StatusBadge
-                        label={isPending ? 'PENDING' : 'PAID'}
-                        tone={billBadgeTone(item.status)}
+                  {/* Top Row: Icon Badge + Student/Stop + Bold Amount */}
+                  <View style={styles.invoiceTopRow}>
+                    <View
+                      style={[
+                        styles.invoiceIconCircle,
+                        {
+                          backgroundColor: isPending
+                            ? colors.dangerBg
+                            : isDark
+                            ? colors.cardAlt
+                            : '#EAF5FF',
+                        },
+                      ]}
+                    >
+                      <FileText
+                        size={17}
+                        color={isPending ? colors.danger : colors.primary}
                       />
                     </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.stuName, { color: colors.text }]}>
+                        {stu?.fullName ?? item.studentId}
+                      </Text>
+                      <Text style={[styles.meta, { color: colors.textMuted }]}>
+                        {item.stopNameSnapshot}
+                      </Text>
+                    </View>
+                    <Text
+                      style={[
+                        styles.invoiceAmount,
+                        { color: isPending ? colors.danger : colors.text },
+                      ]}
+                    >
+                      {formatINR(item.totalPayable)}
+                    </Text>
+                  </View>
 
-                    <View style={[styles.billGrid, { borderTopColor: colors.border }]}>
-                      <BillStat label="Total Payable" value={formatINR(item.totalPayable)} />
-                      <BillStat label="Paid" value={formatINR(item.amountPaid)} tone="success" />
-                      <BillStat
-                        label="Balance"
-                        value={formatINR(item.remainingBalance)}
-                        tone={isPending ? 'danger' : 'success'}
+                  <View style={[styles.dashedLine, { borderColor: colors.border }]} />
+
+                  {/* Bottom Row: Payable/Paid/Balance + Status Badge + Mark Paid Pill */}
+                  <View style={styles.invoiceFooter}>
+                    <View style={styles.footerLeft}>
+                      <StatusBadge
+                        label={isPending ? 'Pending' : 'Paid'}
+                        tone={billBadgeTone(item.status)}
                       />
+                      <Text style={[styles.footerMetaText, { color: colors.textMuted }]}>
+                        Paid {formatINR(item.amountPaid)} • Bal{' '}
+                        <Text
+                          style={{
+                            color: isPending ? colors.danger : colors.success,
+                            fontWeight: '700',
+                          }}
+                        >
+                          {formatINR(item.remainingBalance)}
+                        </Text>
+                      </Text>
                     </View>
 
                     {isPending ? (
-                      <AppButton
-                        title="Mark as Paid"
-                        variant="accent"
-                        style={{ marginTop: spacing.md, minHeight: 40 }}
-                        icon={<CheckCircle2 size={16} color={colors.white} />}
+                      <TouchableOpacity
+                        activeOpacity={0.85}
                         onPress={() => openMarkAsPaidModal(item)}
-                      />
-                    ) : null}
-                  </AppCard>
+                        style={[styles.miniPillBtn, { backgroundColor: colors.primary }]}
+                      >
+                        <CheckCircle2 size={13} color={colors.white} />
+                        <Text style={styles.miniPillBtnText}>Mark Paid</Text>
+                      </TouchableOpacity>
+                    ) : (
+                      <Text style={[styles.monthText, { color: colors.textMuted }]}>
+                        {formatMonthLabel(item.billingMonth)}
+                      </Text>
+                    )}
+                  </View>
                 </TouchableOpacity>
               );
             }}
@@ -394,63 +436,117 @@ export function AdminPaymentsScreen() {
           }
           renderItem={({ item }) => {
             const stu = studentMap.get(item.studentId);
+            const isCompleted = item.status === 'completed';
             return (
-              <AppCard style={{ marginBottom: spacing.md }}>
-                <View style={styles.rowBetween}>
+              <TouchableOpacity
+                activeOpacity={0.86}
+                onPress={() => setReceiptPayment(item)}
+                style={[
+                  styles.invoiceCard,
+                  { backgroundColor: colors.card, borderColor: colors.border },
+                ]}
+              >
+                {/* Top Row: Icon Badge + Name + Bold Amount */}
+                <View style={styles.invoiceTopRow}>
+                  <View
+                    style={[
+                      styles.invoiceIconCircle,
+                      {
+                        backgroundColor: isCompleted
+                          ? isDark
+                            ? colors.cardAlt
+                            : '#EAF5FF'
+                          : colors.dangerBg,
+                      },
+                    ]}
+                  >
+                    <Receipt
+                      size={17}
+                      color={isCompleted ? colors.secondary : colors.danger}
+                    />
+                  </View>
                   <View style={{ flex: 1 }}>
                     <Text style={[styles.stuName, { color: colors.text }]}>
                       {stu?.fullName ?? item.studentId}
                     </Text>
                     <Text style={[styles.meta, { color: colors.textMuted }]}>
-                      {item.receiptNumber} • {formatMonthLabel(item.billingMonth)} •{' '}
-                      {item.paymentMode.toUpperCase()}
-                    </Text>
-                    <Text style={[styles.meta, { color: colors.textMuted }]}>
-                      {formatDateDisplay(item.paymentDate)}
-                      {item.paymentTime ? `, ${item.paymentTime}` : ''}
-                      {item.upiReference ? ` • Ref: ${item.upiReference}` : ''}
+                      {formatMonthLabel(item.billingMonth)} •{' '}
+                      {item.paymentMode === 'upi' ? 'GPay / UPI' : item.paymentMode.toUpperCase()}
+                      {item.upiReference ? ` • ${item.upiReference}` : ''}
                     </Text>
                   </View>
-                  <View style={{ alignItems: 'flex-end', gap: 4 }}>
-                    <Text
-                      style={{
-                        fontSize: 16,
-                        fontWeight: '800',
-                        color: item.status === 'reversed' ? colors.danger : colors.success,
-                      }}
-                    >
-                      {formatINR(item.amount)}
+                  <Text
+                    style={[
+                      styles.invoiceAmount,
+                      { color: isCompleted ? colors.text : colors.danger },
+                    ]}
+                  >
+                    {formatINR(item.amount)}
+                  </Text>
+                </View>
+
+                <View style={[styles.dashedLine, { borderColor: colors.border }]} />
+
+                {/* Bottom Row: Receipt # + Status Pill + Date + Actions */}
+                <View style={styles.invoiceFooter}>
+                  <View style={styles.footerLeft}>
+                    <Receipt size={13} color={colors.textMuted} />
+                    <Text style={[styles.receiptIdSmall, { color: colors.textMuted }]}>
+                      {item.receiptNumber}
                     </Text>
                     <StatusBadge
-                      label={item.status === 'completed' ? 'COMPLETED' : 'REVERSED'}
-                      tone={item.status === 'completed' ? 'success' : 'danger'}
+                      label={isCompleted ? 'Completed' : 'Reversed'}
+                      tone={isCompleted ? 'success' : 'danger'}
                     />
                   </View>
+
+                  <Text style={[styles.monthText, { color: colors.textMuted }]}>
+                    {formatDateDisplay(item.paymentDate)}
+                    {item.paymentTime ? `, ${item.paymentTime}` : ''}
+                  </Text>
                 </View>
 
                 <View style={styles.billActions}>
-                  <AppButton
-                    title="View Receipt"
-                    variant="outline"
-                    style={{ flex: 1, minHeight: 38 }}
-                    icon={<Receipt size={15} color={colors.primary} />}
+                  <TouchableOpacity
+                    activeOpacity={0.8}
                     onPress={() => setReceiptPayment(item)}
-                  />
-                  {item.status === 'completed' ? (
-                    <AppButton
-                      title="Reverse"
-                      variant="danger"
-                      style={{ flex: 1, minHeight: 38 }}
-                      icon={<RotateCcw size={15} color={colors.white} />}
+                    style={[
+                      styles.cardActionPill,
+                      {
+                        backgroundColor: isDark ? colors.cardAlt : '#F4F9FF',
+                        borderColor: colors.border,
+                      },
+                    ]}
+                  >
+                    <Receipt size={14} color={colors.primary} />
+                    <Text style={[styles.cardActionText, { color: colors.primary }]}>
+                      View Receipt
+                    </Text>
+                  </TouchableOpacity>
+                  {isCompleted ? (
+                    <TouchableOpacity
+                      activeOpacity={0.8}
                       onPress={() => {
                         setReverseTarget(item);
                         setReverseReason('');
                         setModalError(null);
                       }}
-                    />
+                      style={[
+                        styles.cardActionPill,
+                        {
+                          backgroundColor: colors.dangerBg,
+                          borderColor: '#FECACA',
+                        },
+                      ]}
+                    >
+                      <RotateCcw size={14} color={colors.danger} />
+                      <Text style={[styles.cardActionText, { color: colors.danger }]}>
+                        Reverse
+                      </Text>
+                    </TouchableOpacity>
                   ) : null}
                 </View>
-              </AppCard>
+              </TouchableOpacity>
             );
           }}
         />
@@ -549,31 +645,69 @@ export function AdminPaymentsScreen() {
         ) : null}
       </AppModal>
 
-      {/* Generate Monthly Bills Modal */}
+      {/* Generate Monthly Bills Modal (Invoice-Style Clean Layout) */}
       <AppModal
         visible={genOpen}
         title="Generate Monthly Bills"
         onClose={() => setGenOpen(false)}
       >
         {modalError ? <ErrorBanner message={modalError} /> : null}
-        <FormField
-          label="Billing Month (YYYY-MM)"
-          value={genMonth}
-          onChangeText={setGenMonth}
-          required
-        />
-        <View style={styles.switchRow}>
-          <Text style={{ color: colors.text, flex: 1, fontSize: 13, fontWeight: '600' }}>
-            Carry forward unpaid balances from prior months
+        <View style={styles.genHero}>
+          <View style={styles.idTagRow}>
+            <CalendarPlus size={15} color={colors.secondary} />
+            <Text style={{ color: colors.textMuted, fontSize: 12, fontWeight: '700' }}>
+              BILLING BATCH
+            </Text>
+            <StatusBadge label="Active Students" tone="info" />
+          </View>
+          <Text style={[styles.genTitleVal, { color: colors.text }]}>
+            {formatMonthLabel(genMonth)}
           </Text>
-          <Switch value={includeCarryForward} onValueChange={setIncludeCarryForward} />
+          <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: 4 }}>
+            Generates monthly fee bills based on each student&apos;s assigned pickup stop.
+          </Text>
         </View>
-        <AppButton
-          title="Generate Bills for Active Students"
-          variant="secondary"
-          loading={genBusy}
-          onPress={handleGenerateBills}
-        />
+
+        <View style={[styles.dashedLine, { borderColor: colors.border, marginVertical: spacing.md }]} />
+
+        <View
+          style={[
+            styles.genInsetCard,
+            {
+              backgroundColor: isDark ? colors.cardAlt : '#F8FBFF',
+              borderColor: colors.border,
+            },
+          ]}
+        >
+          <FormField
+            label="Billing Month (YYYY-MM)"
+            value={genMonth}
+            onChangeText={setGenMonth}
+            required
+          />
+          <View style={styles.switchRow}>
+            <Text style={{ color: colors.text, flex: 1, fontSize: 13, fontWeight: '600' }}>
+              Carry forward unpaid balances from prior months
+            </Text>
+            <Switch value={includeCarryForward} onValueChange={setIncludeCarryForward} />
+          </View>
+        </View>
+
+        <View style={styles.dualModalBtns}>
+          <AppButton
+            title="Cancel"
+            variant="outline"
+            style={{ flex: 1, borderRadius: radius.full }}
+            onPress={() => setGenOpen(false)}
+          />
+          <AppButton
+            title="Generate Bills"
+            variant="secondary"
+            style={{ flex: 1, borderRadius: radius.full }}
+            loading={genBusy}
+            onPress={handleGenerateBills}
+          />
+        </View>
       </AppModal>
 
       {/* Reverse Payment Modal */}
@@ -615,26 +749,6 @@ export function AdminPaymentsScreen() {
   );
 }
 
-function BillStat({
-  label,
-  value,
-  tone,
-}: {
-  label: string;
-  value: string;
-  tone?: 'success' | 'danger';
-}) {
-  const { colors } = useTheme();
-  const color =
-    tone === 'success' ? colors.success : tone === 'danger' ? colors.danger : colors.text;
-  return (
-    <View>
-      <Text style={{ fontSize: 11, color: colors.textMuted }}>{label}</Text>
-      <Text style={{ fontSize: 14, fontWeight: '800', color }}>{value}</Text>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   safe: { flex: 1 },
   topBar: {
@@ -661,22 +775,116 @@ const styles = StyleSheet.create({
   tabText: { fontSize: 12, fontWeight: '700' },
   actionBar: { flexDirection: 'row', gap: 10, marginBottom: spacing.sm },
   list: { padding: spacing.lg, paddingBottom: 112 },
-  rowBetween: {
+  invoiceCard: {
+    borderRadius: 20,
+    borderWidth: 1,
+    padding: 15,
+    marginBottom: spacing.md,
+    shadowColor: '#0EA5E9',
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 2,
+  },
+  invoiceTopRow: {
     flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  invoiceIconCircle: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  invoiceAmount: {
+    fontSize: 17,
+    fontWeight: '800',
+  },
+  dashedLine: {
+    borderBottomWidth: 1,
+    borderStyle: 'dashed',
+    marginVertical: 11,
+  },
+  invoiceFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    alignItems: 'flex-start',
+    gap: 8,
+  },
+  footerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flex: 1,
+    flexWrap: 'wrap',
+  },
+  footerMetaText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  receiptIdSmall: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  monthText: {
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  miniPillBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: radius.full,
+  },
+  miniPillBtnText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  cardActionPill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 9,
+    borderRadius: radius.full,
+    borderWidth: 1,
+  },
+  cardActionText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  genHero: {
+    paddingHorizontal: 2,
+  },
+  idTagRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  genTitleVal: {
+    fontSize: 28,
+    fontWeight: '900',
+    marginTop: 6,
+  },
+  genInsetCard: {
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    padding: spacing.md,
+  },
+  dualModalBtns: {
+    flexDirection: 'row',
     gap: 10,
+    marginTop: spacing.lg,
   },
   stuName: { fontSize: 15, fontWeight: '700' },
   meta: { fontSize: 12, marginTop: 2 },
-  billGrid: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: spacing.md,
-    paddingTop: spacing.sm,
-    borderTopWidth: 1,
-  },
-  billActions: { flexDirection: 'row', gap: 10, marginTop: spacing.md },
+  billActions: { flexDirection: 'row', gap: 10, marginTop: 12 },
   autoStampBox: {
     padding: 10,
     borderRadius: radius.md,

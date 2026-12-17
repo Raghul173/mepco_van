@@ -2,16 +2,26 @@ import React, { useMemo, useState } from 'react';
 import {
   Alert,
   FlatList,
+  Linking,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Check, ChevronDown, ChevronUp, Plus, Trash2, User, UserPlus } from 'lucide-react-native';
+import {
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Eye,
+  Pencil,
+  Phone,
+  Plus,
+  Trash2,
+  UserPlus,
+} from 'lucide-react-native';
 import {
   AppButton,
-  AppCard,
   AppModal,
   EmptyState,
   ErrorBanner,
@@ -35,7 +45,7 @@ import {
 import { radius, spacing } from '../../theme/theme';
 
 export function AdminStudentsScreen() {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const { user, refreshVersion, notifyDataChanged } = useApp();
   const isAdmin = user?.role === 'admin';
 
@@ -247,6 +257,15 @@ export function AdminStudentsScreen() {
     { value: 'unassigned', label: 'Unassigned' },
   ];
 
+  const handleCallStudent = async (stu: Student) => {
+    const cleanPhone = stu.studentMobile.replace(/[^\d+]/g, '');
+    try {
+      await Linking.openURL(`tel:${cleanPhone}`);
+    } catch {
+      Alert.alert('Student Mobile', `${stu.fullName}: ${stu.studentMobile}`);
+    }
+  };
+
   return (
     <SafeAreaView
       edges={['top', 'left', 'right']}
@@ -301,49 +320,155 @@ export function AdminStudentsScreen() {
           renderItem={({ item }) => {
             const stop = item.pickupStopId ? stopMap.get(item.pickupStopId) : undefined;
             const due = outstandingByStudent.get(item.id) ?? 0;
+            const initials = getInitials(item.fullName);
             return (
               <TouchableOpacity
-                activeOpacity={0.8}
+                activeOpacity={0.88}
                 onPress={() => setSelectedStudent(item)}
+                style={[
+                  styles.profileCard,
+                  {
+                    backgroundColor: colors.card,
+                    borderColor: colors.border,
+                  },
+                ]}
               >
-                <AppCard style={{ marginBottom: spacing.md }}>
-                  <View style={styles.cardHeader}>
-                    <View style={[styles.avatar, { backgroundColor: colors.cardAlt }]}>
-                      <User size={18} color={colors.primary} />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.stuName, { color: colors.text }]}>
-                        {item.fullName}
-                      </Text>
-                      <Text style={[styles.stuMeta, { color: colors.textMuted }]}>
-                        {item.department} ({item.academicYear}) • {item.studentMobile}
-                      </Text>
-                    </View>
-                  </View>
-
-                  <View style={[styles.metaBar, { borderTopColor: colors.border }]}>
-                    <Text style={[styles.metaItem, { color: colors.textMuted }]}>
-                      Stop:{' '}
-                      <Text style={{ color: colors.text, fontWeight: '600' }}>
-                        {stop?.name ?? 'Not assigned'}
-                      </Text>
-                    </Text>
-                    <Text style={[styles.metaItem, { color: colors.textMuted }]}>
-                      Fee:{' '}
-                      <Text style={{ color: colors.text, fontWeight: '700' }}>
-                        {formatINR(item.monthlyFee)}/mo
-                      </Text>
-                    </Text>
-                    <Text
+                {/* Soft Sky-Blue Banner */}
+                <View
+                  style={[
+                    styles.cardBanner,
+                    { backgroundColor: isDark ? '#1E3A6D' : '#CBE7FF' },
+                  ]}
+                >
+                  <View style={styles.cloudBlobOne} />
+                  <View style={styles.cloudBlobTwo} />
+                  {isAdmin ? (
+                    <TouchableOpacity
+                      onPress={() => openEditModal(item)}
+                      hitSlop={8}
                       style={[
-                        styles.metaItem,
-                        { color: due > 0 ? colors.danger : colors.success, fontWeight: '700' },
+                        styles.bannerActionBtn,
+                        { backgroundColor: colors.card },
                       ]}
                     >
-                      Balance: {formatINR(due)}
+                      <Pencil size={14} color={colors.primary} />
+                    </TouchableOpacity>
+                  ) : null}
+                </View>
+
+                {/* Overlapping Initials Avatar with Purple / Red Ring */}
+                <View style={styles.avatarWrap}>
+                  <View
+                    style={[
+                      styles.avatarOuter,
+                      {
+                        backgroundColor: colors.card,
+                        borderColor: due > 0 ? colors.danger : colors.primary,
+                      },
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.avatarInner,
+                        { backgroundColor: isDark ? colors.cardAlt : '#EAF5FF' },
+                      ]}
+                    >
+                      <Text style={[styles.avatarInitials, { color: colors.primary }]}>
+                        {initials}
+                      </Text>
+                    </View>
+                  </View>
+                </View>
+
+                {/* Centered Student Name & Academic Subtitle */}
+                <Text style={[styles.cardName, { color: colors.text }]}>
+                  {item.fullName}
+                </Text>
+                <Text style={[styles.cardBio, { color: colors.textMuted }]}>
+                  {item.department} • {item.academicYear}
+                </Text>
+
+                {/* 3-Column Metric Pill Strip */}
+                <View
+                  style={[
+                    styles.statsPill,
+                    {
+                      backgroundColor: isDark ? colors.cardAlt : '#F2F8FF',
+                      borderColor: colors.border,
+                    },
+                  ]}
+                >
+                  <View style={styles.statCol}>
+                    <Text
+                      style={[styles.statVal, { color: colors.text }]}
+                      numberOfLines={1}
+                    >
+                      {stop?.name ?? 'Unassigned'}
+                    </Text>
+                    <Text style={[styles.statLbl, { color: colors.textMuted }]}>
+                      Pickup Stop
                     </Text>
                   </View>
-                </AppCard>
+                  <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
+                  <View style={styles.statCol}>
+                    <Text style={[styles.statVal, { color: colors.primary }]}>
+                      {formatINR(item.monthlyFee)}
+                    </Text>
+                    <Text style={[styles.statLbl, { color: colors.textMuted }]}>
+                      Monthly Fee
+                    </Text>
+                  </View>
+                  <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
+                  <View style={styles.statCol}>
+                    <Text
+                      style={[
+                        styles.statVal,
+                        { color: due > 0 ? colors.danger : colors.success },
+                      ]}
+                    >
+                      {formatINR(due)}
+                    </Text>
+                    <Text style={[styles.statLbl, { color: colors.textMuted }]}>
+                      Balance
+                    </Text>
+                  </View>
+                </View>
+
+                {/* Bottom Action Icons Row */}
+                <View style={styles.cardIconsRow}>
+                  <TouchableOpacity
+                    onPress={() => void handleCallStudent(item)}
+                    hitSlop={10}
+                    style={[
+                      styles.iconActionBtn,
+                      { backgroundColor: isDark ? colors.cardAlt : '#EAF5FF' },
+                    ]}
+                  >
+                    <Phone size={16} color={colors.secondary} />
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => setSelectedStudent(item)}
+                    hitSlop={10}
+                    style={[
+                      styles.iconActionBtn,
+                      { backgroundColor: isDark ? colors.cardAlt : '#F3E8FF' },
+                    ]}
+                  >
+                    <Eye size={16} color={colors.primary} />
+                  </TouchableOpacity>
+                  {isAdmin ? (
+                    <TouchableOpacity
+                      onPress={() => handleDeleteStudent(item)}
+                      hitSlop={10}
+                      style={[
+                        styles.iconActionBtn,
+                        { backgroundColor: colors.dangerBg },
+                      ]}
+                    >
+                      <Trash2 size={16} color={colors.danger} />
+                    </TouchableOpacity>
+                  ) : null}
+                </View>
               </TouchableOpacity>
             );
           }}
@@ -358,14 +483,47 @@ export function AdminStudentsScreen() {
       >
         {selectedStudent ? (
           <View>
-            <View style={{ marginBottom: spacing.md }}>
-              <Text style={[styles.detailName, { color: colors.text }]}>
-                {selectedStudent.fullName}
-              </Text>
-              <Text style={[styles.detailSub, { color: colors.textMuted }]}>
-                {selectedStudent.department} • {selectedStudent.academicYear}
-              </Text>
+            <View
+              style={[
+                styles.cardBanner,
+                { backgroundColor: isDark ? '#1E3A6D' : '#CBE7FF' },
+              ]}
+            >
+              <View style={styles.cloudBlobOne} />
+              <View style={styles.cloudBlobTwo} />
             </View>
+            <View style={styles.avatarWrap}>
+              <View
+                style={[
+                  styles.avatarOuter,
+                  {
+                    backgroundColor: colors.card,
+                    borderColor:
+                      (outstandingByStudent.get(selectedStudent.id) ?? 0) > 0
+                        ? colors.danger
+                        : colors.primary,
+                  },
+                ]}
+              >
+                <View
+                  style={[
+                    styles.avatarInner,
+                    { backgroundColor: isDark ? colors.cardAlt : '#EAF5FF' },
+                  ]}
+                >
+                  <Text style={[styles.avatarInitials, { color: colors.primary }]}>
+                    {getInitials(selectedStudent.fullName)}
+                  </Text>
+                </View>
+              </View>
+            </View>
+
+            <Text style={[styles.cardName, { color: colors.text }]}>
+              {selectedStudent.fullName}
+            </Text>
+            <Text style={[styles.cardBio, { color: colors.textMuted, marginBottom: spacing.md }]}>
+              {selectedStudent.department} • {selectedStudent.academicYear}
+            </Text>
 
             <DetailLine label="Email" value={selectedStudent.email} />
             <DetailLine label="Student Mobile" value={selectedStudent.studentMobile} />
@@ -639,6 +797,13 @@ export function AdminStudentsScreen() {
   );
 }
 
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'S';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
 function DetailLine({ label, value }: { label: string; value: string }) {
   const { colors } = useTheme();
   return (
@@ -669,28 +834,135 @@ const styles = StyleSheet.create({
   },
   addBtnText: { color: '#fff', fontSize: 13, fontWeight: '700' },
   list: { padding: spacing.lg, paddingBottom: 112 },
-  cardHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  avatar: {
+  profileCard: {
+    borderRadius: 26,
+    borderWidth: 1,
+    padding: 12,
+    marginBottom: spacing.lg,
+    shadowColor: '#0EA5E9',
+    shadowOpacity: 0.1,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 3,
+  },
+  cardBanner: {
+    height: 76,
+    borderRadius: 18,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  cloudBlobOne: {
+    position: 'absolute',
+    width: 110,
+    height: 110,
+    borderRadius: 55,
+    backgroundColor: 'rgba(255, 255, 255, 0.45)',
+    top: -30,
+    left: '26%',
+  },
+  cloudBlobTwo: {
+    position: 'absolute',
+    width: 90,
+    height: 90,
+    borderRadius: 45,
+    backgroundColor: 'rgba(255, 255, 255, 0.35)',
+    bottom: -35,
+    right: '18%',
+  },
+  bannerActionBtn: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.1,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
+  },
+  avatarWrap: {
+    alignItems: 'center',
+    marginTop: -34,
+    marginBottom: 8,
+  },
+  avatarOuter: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    borderWidth: 3,
+    padding: 3,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarInner: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarInitials: {
+    fontSize: 22,
+    fontWeight: '900',
+  },
+  cardName: {
+    fontSize: 18,
+    fontWeight: '800',
+    textAlign: 'center',
+  },
+  cardBio: {
+    fontSize: 12,
+    fontWeight: '500',
+    textAlign: 'center',
+    marginTop: 3,
+  },
+  statsPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 18,
+    borderWidth: 1,
+    paddingVertical: 12,
+    paddingHorizontal: 8,
+    marginTop: 14,
+  },
+  statCol: {
+    flex: 1,
+    alignItems: 'center',
+    paddingHorizontal: 4,
+  },
+  statVal: {
+    fontSize: 14,
+    fontWeight: '800',
+    textAlign: 'center',
+  },
+  statLbl: {
+    fontSize: 10,
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  statDivider: {
+    width: 1,
+    height: 26,
+  },
+  cardIconsRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 18,
+    marginTop: 12,
+    paddingBottom: 2,
+  },
+  iconActionBtn: {
     width: 38,
     height: 38,
     borderRadius: 19,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  stuName: { fontSize: 15, fontWeight: '700' },
-  stuMeta: { fontSize: 12, marginTop: 2 },
-  metaBar: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginTop: spacing.md,
-    paddingTop: spacing.sm,
-    borderTopWidth: 1,
-  },
-  metaItem: { fontSize: 12 },
-  detailName: { fontSize: 19, fontWeight: '800' },
-  detailSub: { fontSize: 13, marginTop: 2 },
   detailLine: {
     flexDirection: 'row',
     justifyContent: 'space-between',
