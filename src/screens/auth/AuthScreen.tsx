@@ -15,13 +15,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Eye, EyeOff } from 'lucide-react-native';
 import { ErrorBanner } from '../../components/ui';
 import { useApp } from '../../context/AppContext';
+import { useTheme } from '../../context/ThemeContext';
 import { spacing } from '../../theme/theme';
-
-const HERO_PURPLE = '#6D28D9';
-const SHEET_BG = '#EAF5FF';
 
 export function AuthScreen() {
   const insets = useSafeAreaInsets();
+  const { isDark } = useTheme();
   const { loginAdmin, authLoading } = useApp();
 
   const [username, setUsername] = useState('');
@@ -38,94 +37,97 @@ export function AuthScreen() {
     }
   };
 
+  const canvasBg = isDark ? '#0D1428' : '#FFFFFF';
+  const pillBg = isDark ? '#1E2C52' : '#EEF1F4';
+  const inputText = isDark ? '#F1F5F9' : '#111827';
+  const placeholderColor = isDark ? '#94A3B8' : '#6B7280';
+  const btnBg = isDark ? '#6D28D9' : '#111113';
+
   return (
-    <View style={[styles.root, { backgroundColor: HERO_PURPLE }]}>
-      <StatusBar barStyle="light-content" />
+    <View style={[styles.root, { backgroundColor: canvasBg }]}>
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <ScrollView
-          contentContainerStyle={styles.scroll}
+          contentContainerStyle={[
+            styles.scroll,
+            {
+              paddingTop: Math.max(insets.top + 24, 48),
+              paddingBottom: Math.max(insets.bottom + 24, 40),
+            },
+          ]}
           keyboardShouldPersistTaps="handled"
-          bounces={false}
         >
-          {/* Purple Header with subtle layered geometric shapes */}
-          <View style={[styles.header, { paddingTop: Math.max(insets.top + 34, 58) }]}>
-            <View style={styles.shapeOne} />
-            <View style={styles.shapeTwo} />
-            <View style={styles.shapeThree} />
-
-            <Text style={styles.heroTitle}>SIGN IN!</Text>
-            <Text style={styles.heroSub}>To get started!</Text>
-          </View>
-
-          {/* Rounded Light Sheet Container */}
-          <View
-            style={[
-              styles.sheet,
-              { paddingBottom: Math.max(insets.bottom + 28, 40) },
-            ]}
-          >
+          <View style={styles.formWrap}>
             {error ? (
               <View style={{ marginBottom: spacing.md }}>
                 <ErrorBanner message={error} />
               </View>
             ) : null}
 
-            <View style={styles.formStack}>
-              <View style={styles.inputCard}>
-                <TextInput
-                  value={username}
-                  onChangeText={setUsername}
-                  placeholder="Username"
-                  placeholderTextColor="#9CA3AF"
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  returnKeyType="next"
-                  style={styles.input}
-                />
-              </View>
+            {/* Row 1: Full-Pill Username Input */}
+            <View style={[styles.pillField, { backgroundColor: pillBg }]}>
+              <TextInput
+                value={username}
+                onChangeText={setUsername}
+                placeholder="Username"
+                placeholderTextColor={placeholderColor}
+                autoCapitalize="none"
+                autoCorrect={false}
+                returnKeyType="next"
+                style={[styles.inputText, { color: inputText }]}
+              />
+            </View>
 
-              <View style={styles.inputCard}>
+            {/* Row 2: Segmented Pill Password + Eye Toggle */}
+            <View style={styles.splitRow}>
+              <View style={[styles.splitLeft, { backgroundColor: pillBg }]}>
                 <TextInput
                   value={password}
                   onChangeText={setPassword}
                   placeholder="Password"
-                  placeholderTextColor="#9CA3AF"
+                  placeholderTextColor={placeholderColor}
                   secureTextEntry={!showPassword}
                   autoCapitalize="none"
                   returnKeyType="done"
                   onSubmitEditing={() => void handleSignIn()}
-                  style={styles.input}
+                  style={[styles.inputText, { color: inputText }]}
                 />
-                <TouchableOpacity
-                  onPress={() => setShowPassword((prev) => !prev)}
-                  hitSlop={10}
-                  style={styles.eyeBtn}
-                >
-                  {showPassword ? (
-                    <EyeOff size={20} color="#9CA3AF" />
-                  ) : (
-                    <Eye size={20} color="#9CA3AF" />
-                  )}
-                </TouchableOpacity>
               </View>
 
               <TouchableOpacity
-                activeOpacity={0.85}
-                disabled={authLoading}
-                onPress={() => void handleSignIn()}
-                style={[styles.signInBtn, authLoading && { opacity: 0.7 }]}
+                activeOpacity={0.75}
+                onPress={() => setShowPassword((prev) => !prev)}
+                style={[styles.splitRightCap, { backgroundColor: pillBg }]}
               >
-                {authLoading ? (
-                  <ActivityIndicator color="#FFFFFF" />
+                {showPassword ? (
+                  <EyeOff size={19} color={placeholderColor} />
                 ) : (
-                  <Text style={styles.signInText}>Sign In</Text>
+                  <Eye size={19} color={placeholderColor} />
                 )}
               </TouchableOpacity>
             </View>
+
+            {/* Row 3: Solid Pill Sign In Button */}
+            <TouchableOpacity
+              activeOpacity={0.85}
+              disabled={authLoading}
+              onPress={() => void handleSignIn()}
+              style={[
+                styles.submitPillBtn,
+                { backgroundColor: btnBg },
+                authLoading && { opacity: 0.7 },
+              ]}
+            >
+              {authLoading ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text style={styles.submitPillText}>Sign In</Text>
+              )}
+            </TouchableOpacity>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -133,110 +135,65 @@ export function AuthScreen() {
   );
 }
 
+const PILL_RADIUS = 29;
+const SEAM_RADIUS = 6;
+
 const styles = StyleSheet.create({
   root: {
     flex: 1,
   },
   scroll: {
     flexGrow: 1,
+    justifyContent: 'center',
+    paddingHorizontal: 24,
   },
-  header: {
-    minHeight: 225,
-    paddingHorizontal: 30,
-    paddingBottom: 38,
-    justifyContent: 'flex-end',
-    overflow: 'hidden',
-    position: 'relative',
+  formWrap: {
+    gap: 14,
   },
-  shapeOne: {
-    position: 'absolute',
-    width: 190,
-    height: 190,
-    borderRadius: 34,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    top: -45,
-    left: -35,
-    transform: [{ rotate: '28deg' }],
+  pillField: {
+    height: 58,
+    borderRadius: PILL_RADIUS,
+    paddingHorizontal: 22,
+    justifyContent: 'center',
   },
-  shapeTwo: {
-    position: 'absolute',
-    width: 170,
-    height: 170,
-    borderRadius: 30,
-    backgroundColor: 'rgba(255, 255, 255, 0.07)',
-    top: 30,
-    right: -40,
-    transform: [{ rotate: '-22deg' }],
-  },
-  shapeThree: {
-    position: 'absolute',
-    width: 130,
-    height: 130,
-    borderRadius: 24,
-    backgroundColor: 'rgba(255, 255, 255, 0.06)',
-    bottom: -25,
-    left: '36%',
-    transform: [{ rotate: '42deg' }],
-  },
-  heroTitle: {
-    color: '#FFFFFF',
-    fontSize: 30,
-    fontWeight: '900',
-    letterSpacing: 0.6,
-  },
-  heroSub: {
-    color: '#E0F2FE',
-    fontSize: 15,
-    fontWeight: '600',
-    marginTop: 6,
-  },
-  sheet: {
-    flex: 1,
-    backgroundColor: SHEET_BG,
-    borderTopLeftRadius: 36,
-    borderTopRightRadius: 36,
-    paddingHorizontal: 28,
-    paddingTop: 46,
-  },
-  formStack: {
-    gap: 18,
-  },
-  inputCard: {
+  splitRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 14,
-    height: 56,
-    paddingHorizontal: 18,
-    shadowColor: '#142B4A',
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 1,
+    gap: 4,
   },
-  input: {
+  splitLeft: {
     flex: 1,
-    fontSize: 15,
-    color: '#172033',
-    fontWeight: '500',
+    height: 58,
+    borderTopLeftRadius: PILL_RADIUS,
+    borderBottomLeftRadius: PILL_RADIUS,
+    borderTopRightRadius: SEAM_RADIUS,
+    borderBottomRightRadius: SEAM_RADIUS,
+    paddingLeft: 22,
+    paddingRight: 16,
+    justifyContent: 'center',
   },
-  eyeBtn: {
-    paddingLeft: 10,
-  },
-  signInBtn: {
-    backgroundColor: HERO_PURPLE,
-    height: 54,
-    borderRadius: 14,
+  splitRightCap: {
+    width: 66,
+    height: 58,
+    borderTopLeftRadius: SEAM_RADIUS,
+    borderBottomLeftRadius: SEAM_RADIUS,
+    borderTopRightRadius: PILL_RADIUS,
+    borderBottomRightRadius: PILL_RADIUS,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 18,
-    shadowColor: HERO_PURPLE,
-    shadowOpacity: 0.25,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 3,
   },
-  signInText: {
+  inputText: {
+    fontSize: 15,
+    fontWeight: '500',
+  },
+  submitPillBtn: {
+    height: 58,
+    borderRadius: PILL_RADIUS,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 8,
+  },
+  submitPillText: {
     color: '#FFFFFF',
     fontSize: 16,
     fontWeight: '700',
