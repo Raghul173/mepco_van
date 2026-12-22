@@ -1,15 +1,14 @@
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   IndianRupee,
   LayoutDashboard,
-  MoreHorizontal,
+  Settings,
   Users,
 } from 'lucide-react-native';
+import { NotchedTabBar } from '../components/NotchedTabBar';
 import { useApp } from '../context/AppContext';
 import { useTheme } from '../context/ThemeContext';
 import { AdminDashboardScreen } from '../screens/admin/AdminDashboardScreen';
@@ -58,67 +57,20 @@ function AdminMoreNavigator() {
   );
 }
 
-function DockIcon({
-  focused,
-  children,
-}: {
-  focused: boolean;
-  children: React.ReactNode;
-}) {
-  const { colors } = useTheme();
-  return (
-    <View
-      style={[
-        styles.dockPill,
-        focused && { backgroundColor: colors.primary },
-      ]}
-    >
-      {children}
-    </View>
-  );
-}
-
 function AdminTabs() {
-  const { colors } = useTheme();
-  const insets = useSafeAreaInsets();
-  const bottomOffset = Math.max(12, insets.bottom + 6);
-
   return (
     <AdminTab.Navigator
+      tabBar={(props) => <NotchedTabBar {...props} />}
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: colors.textMuted,
-        tabBarStyle: {
-          position: 'absolute',
-          left: 20,
-          right: 20,
-          bottom: bottomOffset,
-          height: 64,
-          borderRadius: 32,
-          backgroundColor: colors.card,
-          borderTopWidth: 1,
-          borderWidth: 1,
-          borderColor: colors.border,
-          paddingTop: 6,
-          paddingBottom: 6,
-          shadowColor: '#0EA5E9',
-          shadowOpacity: 0.16,
-          shadowRadius: 16,
-          shadowOffset: { width: 0, height: 6 },
-          elevation: 8,
-        },
-        tabBarLabelStyle: { fontSize: 10, fontWeight: '700', marginTop: 2 },
       }}
     >
       <AdminTab.Screen
         name="Dashboard"
         component={AdminDashboardScreen}
         options={{
-          tabBarIcon: ({ focused, color }) => (
-            <DockIcon focused={focused}>
-              <LayoutDashboard size={19} color={focused ? colors.white : color} />
-            </DockIcon>
+          tabBarIcon: ({ color, size }) => (
+            <LayoutDashboard size={size ?? 21} color={color} />
           ),
         }}
       />
@@ -126,10 +78,8 @@ function AdminTabs() {
         name="Students"
         component={AdminStudentsScreen}
         options={{
-          tabBarIcon: ({ focused, color }) => (
-            <DockIcon focused={focused}>
-              <Users size={19} color={focused ? colors.white : color} />
-            </DockIcon>
+          tabBarIcon: ({ color, size }) => (
+            <Users size={size ?? 21} color={color} />
           ),
         }}
       />
@@ -137,21 +87,17 @@ function AdminTabs() {
         name="Payments"
         component={AdminPaymentsScreen}
         options={{
-          tabBarIcon: ({ focused, color }) => (
-            <DockIcon focused={focused}>
-              <IndianRupee size={19} color={focused ? colors.white : color} />
-            </DockIcon>
+          tabBarIcon: ({ color, size }) => (
+            <IndianRupee size={size ?? 21} color={color} />
           ),
         }}
       />
       <AdminTab.Screen
-        name="More"
+        name="Settings"
         component={AdminMoreNavigator}
         options={{
-          tabBarIcon: ({ focused, color }) => (
-            <DockIcon focused={focused}>
-              <MoreHorizontal size={19} color={focused ? colors.white : color} />
-            </DockIcon>
+          tabBarIcon: ({ color, size }) => (
+            <Settings size={size ?? 21} color={color} />
           ),
         }}
       />
@@ -167,13 +113,3 @@ export function RootNavigator() {
     </NavigationContainer>
   );
 }
-
-const styles = StyleSheet.create({
-  dockPill: {
-    width: 44,
-    height: 30,
-    borderRadius: 15,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-});

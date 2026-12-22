@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -14,13 +15,14 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  Pencil,
   Plus,
-  Trash2,
   UserPlus,
+  X,
 } from 'lucide-react-native';
+import { CenterBlurCardModal } from '../../components/CenterBlurCardModal';
+import { StudentProfileModal } from '../../components/StudentProfileModal';
 import {
-  AppButton,
-  AppModal,
   EmptyState,
   ErrorBanner,
   FilterChips,
@@ -36,8 +38,6 @@ import { PickupStop, Student } from '../../types/domain';
 import {
   formatDateDisplay,
   formatINR,
-  formatMonthLabel,
-  formatPaymentMode,
   getTodayIsoDate,
 } from '../../utils/formatters';
 import { DEPARTMENT_OPTIONS, matchesDepartmentQuery } from '../../utils/departments';
@@ -408,542 +408,571 @@ export function AdminStudentsScreen() {
         />
       )}
 
-      {/* Enlarged Student Profile Detail Modal */}
-      <AppModal
-        visible={!!selectedStudent}
-        title="Student Profile"
+      {/* Glassmorphic Center Pop-Up Student Profile Card */}
+      <StudentProfileModal
+        student={selectedStudent}
+        stop={selectedStudent?.pickupStopId ? stopMap.get(selectedStudent.pickupStopId) : undefined}
+        outstandingAmount={
+          selectedStudent ? outstandingByStudent.get(selectedStudent.id) ?? 0 : 0
+        }
+        payments={payments}
+        isAdmin={isAdmin}
         onClose={() => setSelectedStudent(null)}
-      >
-        {selectedStudent ? (
-          <View>
-            <View
-              style={[
-                styles.modalBanner,
-                { backgroundColor: isDark ? '#1B355B' : '#CBE7FF' },
-              ]}
-            >
-              <View style={styles.cloudBlobOne} />
-              <View style={styles.cloudBlobTwo} />
-            </View>
-            <View style={styles.modalAvatarWrap}>
-              <View
-                style={[
-                  styles.modalAvatarOuter,
-                  {
-                    backgroundColor: colors.card,
-                    borderColor: colors.secondary,
-                  },
-                ]}
-              >
-                <View
-                  style={[
-                    styles.modalAvatarInner,
-                    { backgroundColor: isDark ? colors.cardAlt : '#E0F2FE' },
-                  ]}
-                >
-                  <Text style={[styles.modalAvatarInitials, { color: colors.primary }]}>
-                    {getInitials(selectedStudent.fullName)}
-                  </Text>
-                </View>
-              </View>
-            </View>
+        onEdit={openEditModal}
+        onDelete={handleDeleteStudent}
+      />
 
-            <DetailLine label="Student Name" value={selectedStudent.fullName} />
-            <DetailLine label="Department" value={selectedStudent.department} />
-            <DetailLine label="Year" value={selectedStudent.academicYear} />
-            <DetailLine
-              label="Student Mobile Number"
-              value={selectedStudent.studentMobile}
-            />
-            <DetailLine
-              label="Parent Mobile Number"
-              value={selectedStudent.parentMobile}
-            />
-            <DetailLine
-              label="Pickup Stop"
-              value={
-                selectedStudent.pickupStopId
-                  ? `${stopMap.get(selectedStudent.pickupStopId)?.name ?? '-'} (${
-                      stopMap.get(selectedStudent.pickupStopId)?.pickupTime ?? ''
-                    })`
-                  : 'Unassigned'
-              }
-            />
-            <DetailLine
-              label="Monthly Fee"
-              value={formatINR(selectedStudent.monthlyFee)}
-            />
-            <DetailLine
-              label="Joining Date"
-              value={formatDateDisplay(selectedStudent.joiningDate)}
-            />
-            <DetailLine
-              label="Total Outstanding"
-              value={formatINR(outstandingByStudent.get(selectedStudent.id) ?? 0)}
-            />
-
-            {isAdmin ? (
-              <View style={{ flexDirection: 'row', gap: 10, marginTop: spacing.lg }}>
-                <AppButton
-                  title="Edit / Change Stop"
-                  variant="primary"
-                  style={{ flex: 1 }}
-                  onPress={() => openEditModal(selectedStudent)}
-                />
-                <AppButton
-                  title="Delete"
-                  variant="danger"
-                  style={{ flex: 1 }}
-                  icon={<Trash2 size={16} color={colors.white} />}
-                  onPress={() => handleDeleteStudent(selectedStudent)}
-                />
-              </View>
-            ) : null}
-
-            <Text style={[styles.histHeading, { color: colors.text }]}>
-              Payment History
-            </Text>
-            {payments.filter((p) => p.studentId === selectedStudent.id).length === 0 ? (
-              <Text style={{ color: colors.textMuted, fontSize: 13 }}>
-                No payments recorded yet.
-              </Text>
-            ) : (
-              payments
-                .filter((p) => p.studentId === selectedStudent.id)
-                .map((p) => (
-                  <View
-                    key={p.id}
-                    style={[styles.payHistRow, { borderBottomColor: colors.border }]}
-                  >
-                    <View>
-                      <Text style={{ color: colors.text, fontWeight: '600', fontSize: 13 }}>
-                        {formatMonthLabel(p.billingMonth)} • {formatPaymentMode(p.paymentMode)}
-                      </Text>
-                      <Text style={{ color: colors.textMuted, fontSize: 11 }}>
-                        {p.receiptNumber} • {formatDateDisplay(p.paymentDate)}
-                      </Text>
-                    </View>
-                    <Text
-                      style={{
-                        color: p.status === 'reversed' ? colors.danger : colors.primary,
-                        fontWeight: '700',
-                      }}
-                    >
-                      {formatINR(p.amount)}
-                    </Text>
-                  </View>
-                ))
-            )}
-          </View>
-        ) : null}
-      </AppModal>
-
-      {/* Add / Edit Student Modal (Segmented Pill UI) */}
-      <AppModal
+      {/* Add / Edit Student Center Pop Card */}
+      <CenterBlurCardModal
         visible={formModalOpen}
-        title={editingStudent ? 'Edit Student' : 'Add Student'}
         onClose={() => setFormModalOpen(false)}
+        maxWidth={400}
+        maxHeightRatio={0.86}
       >
-        {formError ? <ErrorBanner message={formError} /> : null}
-        <View style={styles.pillFormStack}>
-          {/* Full Name (Full Pill) */}
+        <View style={styles.formHeaderRow}>
           <View
             style={[
-              styles.pillInputBox,
-              { backgroundColor: isDark ? colors.cardAlt : '#EDF7FF' },
+              styles.formHeaderBadge,
+              {
+                backgroundColor: isDark
+                  ? 'rgba(14, 165, 233, 0.22)'
+                  : '#DDF1FE',
+                borderColor: isDark
+                  ? 'rgba(125, 211, 252, 0.3)'
+                  : 'rgba(255, 255, 255, 0.9)',
+              },
             ]}
           >
-            <TextInput
-              value={fullName}
-              onChangeText={setFullName}
-              placeholder="Full Name *"
-              placeholderTextColor={isDark ? '#94A3B8' : '#64748B'}
-              style={[styles.pillInputText, { color: colors.text }]}
-            />
+            {editingStudent ? (
+              <Pencil size={18} color={colors.primary} strokeWidth={2.1} />
+            ) : (
+              <UserPlus size={18} color={colors.primary} strokeWidth={2.1} />
+            )}
           </View>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.formCardTitle, { color: colors.text }]}>
+              {editingStudent ? 'Edit Student' : 'Add Student'}
+            </Text>
+            <Text style={[styles.formCardSub, { color: colors.textMuted }]}>
+              {editingStudent
+                ? 'Update profile & pickup stop'
+                : 'Register a new van passenger'}
+            </Text>
+          </View>
+          <TouchableOpacity
+            onPress={() => setFormModalOpen(false)}
+            activeOpacity={0.7}
+            hitSlop={10}
+            accessibilityLabel="Close student form"
+            style={[
+              styles.formCloseBtn,
+              {
+                backgroundColor: isDark
+                  ? 'rgba(255, 255, 255, 0.1)'
+                  : 'rgba(15, 23, 42, 0.05)',
+                borderColor: isDark
+                  ? 'rgba(255, 255, 255, 0.14)'
+                  : 'rgba(255, 255, 255, 0.7)',
+              },
+            ]}
+          >
+            <X size={18} color={isDark ? '#E2E8F0' : '#334155'} strokeWidth={2.2} />
+          </TouchableOpacity>
+        </View>
 
-          {/* Department | Academic Year (Split Segmented Pill Row) */}
-          <View style={styles.splitPillRow}>
+        <ScrollView
+          style={styles.formScrollArea}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          bounces={false}
+        >
+          {formError ? <ErrorBanner message={formError} /> : null}
+          <View style={styles.pillFormStack}>
+            {/* Full Name (Full Pill) */}
             <View
               style={[
-                styles.splitPillLeft,
+                styles.pillInputBox,
                 {
-                  backgroundColor: isDark ? colors.cardAlt : '#EDF7FF',
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 6,
+                  backgroundColor: isDark
+                    ? 'rgba(255, 255, 255, 0.08)'
+                    : 'rgba(255, 255, 255, 0.78)',
+                  borderColor: isDark
+                    ? 'rgba(255, 255, 255, 0.14)'
+                    : 'rgba(255, 255, 255, 0.95)',
                 },
               ]}
             >
               <TextInput
-                value={department}
-                onChangeText={setDepartment}
-                placeholder="Dept (e.g. CSE) *"
+                value={fullName}
+                onChangeText={setFullName}
+                placeholder="Full Name *"
                 placeholderTextColor={isDark ? '#94A3B8' : '#64748B'}
-                style={[styles.pillInputText, { color: colors.text, flex: 1 }]}
+                style={[styles.pillInputText, { color: colors.text }]}
               />
+            </View>
+
+            {/* Department | Academic Year (Split Segmented Pill Row) */}
+            <View style={styles.splitPillRow}>
+              <View
+                style={[
+                  styles.splitPillLeft,
+                  {
+                    backgroundColor: isDark
+                      ? 'rgba(255, 255, 255, 0.08)'
+                      : 'rgba(255, 255, 255, 0.78)',
+                    borderColor: isDark
+                      ? 'rgba(255, 255, 255, 0.14)'
+                      : 'rgba(255, 255, 255, 0.95)',
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 6,
+                  },
+                ]}
+              >
+                <TextInput
+                  value={department}
+                  onChangeText={setDepartment}
+                  placeholder="Dept (e.g. CSE) *"
+                  placeholderTextColor={isDark ? '#94A3B8' : '#64748B'}
+                  style={[styles.pillInputText, { color: colors.text, flex: 1 }]}
+                />
+                <TouchableOpacity
+                  hitSlop={8}
+                  onPress={() => {
+                    setDeptDropdownOpen((o) => !o);
+                    setYearDropdownOpen(false);
+                    setStopDropdownOpen(false);
+                  }}
+                >
+                  {deptDropdownOpen ? (
+                    <ChevronUp size={16} color={colors.textMuted} />
+                  ) : (
+                    <ChevronDown size={16} color={colors.textMuted} />
+                  )}
+                </TouchableOpacity>
+              </View>
               <TouchableOpacity
-                hitSlop={8}
+                activeOpacity={0.8}
                 onPress={() => {
-                  setDeptDropdownOpen((o) => !o);
-                  setYearDropdownOpen(false);
+                  setYearDropdownOpen((o) => !o);
+                  setDeptDropdownOpen(false);
                   setStopDropdownOpen(false);
                 }}
+                style={[
+                  styles.splitPillRight,
+                  {
+                    backgroundColor: isDark
+                      ? 'rgba(255, 255, 255, 0.08)'
+                      : 'rgba(255, 255, 255, 0.78)',
+                    borderColor: isDark
+                      ? 'rgba(255, 255, 255, 0.14)'
+                      : 'rgba(255, 255, 255, 0.95)',
+                  },
+                ]}
               >
-                {deptDropdownOpen ? (
+                <Text
+                  style={[styles.pillInputText, { color: colors.text }]}
+                  numberOfLines={1}
+                >
+                  {academicYear}
+                </Text>
+                {yearDropdownOpen ? (
                   <ChevronUp size={16} color={colors.textMuted} />
                 ) : (
                   <ChevronDown size={16} color={colors.textMuted} />
                 )}
               </TouchableOpacity>
             </View>
-            <TouchableOpacity
-              activeOpacity={0.8}
-              onPress={() => {
-                setYearDropdownOpen((o) => !o);
-                setDeptDropdownOpen(false);
-                setStopDropdownOpen(false);
-              }}
-              style={[
-                styles.splitPillRight,
-                { backgroundColor: isDark ? colors.cardAlt : '#EDF7FF' },
-              ]}
-            >
-              <Text
-                style={[styles.pillInputText, { color: colors.text }]}
-                numberOfLines={1}
-              >
-                {academicYear}
-              </Text>
-              {yearDropdownOpen ? (
-                <ChevronUp size={16} color={colors.textMuted} />
-              ) : (
-                <ChevronDown size={16} color={colors.textMuted} />
-              )}
-            </TouchableOpacity>
-          </View>
 
-          {deptDropdownOpen ? (
-            <View
-              style={[
-                styles.dropdownMenu,
-                { backgroundColor: colors.card, borderColor: colors.border },
-              ]}
-            >
-              {DEPARTMENT_OPTIONS.map((opt, idx) => (
-                <TouchableOpacity
-                  key={opt.short}
-                  onPress={() => {
-                    setDepartment(opt.short);
-                    setDeptDropdownOpen(false);
-                  }}
-                  style={[
-                    styles.dropdownItem,
-                    {
-                      borderBottomColor: colors.border,
-                      borderBottomWidth: idx === DEPARTMENT_OPTIONS.length - 1 ? 0 : 1,
-                    },
-                  ]}
-                >
-                  <View style={{ flex: 1 }}>
-                    <Text
-                      style={{
-                        color:
-                          department.toLowerCase() === opt.short.toLowerCase()
-                            ? colors.primary
-                            : colors.text,
-                        fontSize: 13,
-                        fontWeight: '700',
-                      }}
-                    >
-                      {opt.short}
-                    </Text>
-                    <Text style={{ color: colors.textMuted, fontSize: 11 }}>{opt.full}</Text>
-                  </View>
-                  {department.toLowerCase() === opt.short.toLowerCase() ? (
-                    <Check size={16} color={colors.primary} />
-                  ) : null}
-                </TouchableOpacity>
-              ))}
-            </View>
-          ) : null}
-
-          {yearDropdownOpen ? (
-            <View
-              style={[
-                styles.dropdownMenu,
-                { backgroundColor: colors.card, borderColor: colors.border },
-              ]}
-            >
-              {['I Year', 'II Year', 'III Year', 'IV Year'].map((yr, idx) => (
-                <TouchableOpacity
-                  key={yr}
-                  onPress={() => {
-                    setAcademicYear(yr);
-                    setYearDropdownOpen(false);
-                  }}
-                  style={[
-                    styles.dropdownItem,
-                    {
-                      borderBottomColor: colors.border,
-                      borderBottomWidth: idx === 3 ? 0 : 1,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={{
-                      color: academicYear === yr ? colors.primary : colors.text,
-                      fontSize: 13,
-                      fontWeight: academicYear === yr ? '700' : '600',
-                    }}
-                  >
-                    {yr}
-                  </Text>
-                  {academicYear === yr ? <Check size={16} color={colors.primary} /> : null}
-                </TouchableOpacity>
-              ))}
-            </View>
-          ) : null}
-
-          {/* Student Mobile | Parent Mobile (Split Segmented Pill Row) */}
-          <View style={styles.splitPillRow}>
-            <View
-              style={[
-                styles.splitPillLeft,
-                { backgroundColor: isDark ? colors.cardAlt : '#EDF7FF' },
-              ]}
-            >
-              <TextInput
-                value={studentMobile}
-                onChangeText={setStudentMobile}
-                placeholder="Student Mobile *"
-                placeholderTextColor={isDark ? '#94A3B8' : '#64748B'}
-                keyboardType="phone-pad"
-                maxLength={10}
-                style={[styles.pillInputText, { color: colors.text }]}
-              />
-            </View>
-            <View
-              style={[
-                styles.splitPillRight,
-                { backgroundColor: isDark ? colors.cardAlt : '#EDF7FF' },
-              ]}
-            >
-              <TextInput
-                value={parentMobile}
-                onChangeText={setParentMobile}
-                placeholder="Parent Mobile *"
-                placeholderTextColor={isDark ? '#94A3B8' : '#64748B'}
-                keyboardType="phone-pad"
-                maxLength={10}
-                style={[styles.pillInputText, { color: colors.text, flex: 1 }]}
-              />
-            </View>
-          </View>
-
-          {/* Email Address (Full Pill) */}
-          <View
-            style={[
-              styles.pillInputBox,
-              { backgroundColor: isDark ? colors.cardAlt : '#EDF7FF' },
-            ]}
-          >
-            <TextInput
-              value={email}
-              onChangeText={setEmail}
-              placeholder="Email *"
-              placeholderTextColor={isDark ? '#94A3B8' : '#64748B'}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              style={[styles.pillInputText, { color: colors.text }]}
-            />
-          </View>
-
-          {/* Assign Pickup Stop | Chevron Cap (Segmented Pill Dropdown) */}
-          <TouchableOpacity
-            activeOpacity={0.85}
-            onPress={() => {
-              setStopDropdownOpen((o) => !o);
-              setDeptDropdownOpen(false);
-              setYearDropdownOpen(false);
-            }}
-            style={styles.splitPillRow}
-          >
-            <View
-              style={[
-                styles.splitStopLeft,
-                { backgroundColor: isDark ? colors.cardAlt : '#EDF7FF' },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.pillInputText,
-                  { color: pickupStopId ? colors.text : isDark ? '#94A3B8' : '#64748B' },
-                ]}
-                numberOfLines={1}
-              >
-                {pickupStopId && stopMap.get(pickupStopId)
-                  ? `${stopMap.get(pickupStopId)!.name} (${stopMap.get(pickupStopId)!.pickupTime})`
-                  : 'Assign Pickup Stop'}
-              </Text>
-            </View>
-            <View
-              style={[
-                styles.splitCapRight,
-                { backgroundColor: isDark ? colors.cardAlt : '#EDF7FF' },
-              ]}
-            >
-              {stopDropdownOpen ? (
-                <ChevronUp size={18} color={colors.textMuted} />
-              ) : (
-                <ChevronDown size={18} color={colors.textMuted} />
-              )}
-            </View>
-          </TouchableOpacity>
-
-          {stopDropdownOpen ? (
-            <View
-              style={[
-                styles.dropdownMenu,
-                { backgroundColor: colors.card, borderColor: colors.border },
-              ]}
-            >
-              <TouchableOpacity
-                onPress={() => handleSelectStopInForm(null)}
-                style={[styles.dropdownItem, { borderBottomColor: colors.border }]}
-              >
-                <Text
-                  style={{
-                    color: pickupStopId === null ? colors.primary : colors.text,
-                    fontSize: 13,
-                    fontWeight: pickupStopId === null ? '700' : '500',
-                  }}
-                >
-                  Unassigned
-                </Text>
-                {pickupStopId === null ? <Check size={16} color={colors.primary} /> : null}
-              </TouchableOpacity>
-              {stops.map((s, idx) => (
-                <TouchableOpacity
-                  key={s.id}
-                  onPress={() => handleSelectStopInForm(s.id)}
-                  style={[
-                    styles.dropdownItem,
-                    {
-                      borderBottomColor: colors.border,
-                      borderBottomWidth: idx === stops.length - 1 ? 0 : 1,
-                    },
-                  ]}
-                >
-                  <View style={{ flex: 1 }}>
-                    <Text
-                      style={{
-                        color: pickupStopId === s.id ? colors.primary : colors.text,
-                        fontSize: 13,
-                        fontWeight: pickupStopId === s.id ? '700' : '600',
-                      }}
-                    >
-                      {s.name}
-                    </Text>
-                    <Text style={{ color: colors.textMuted, fontSize: 11, marginTop: 1 }}>
-                      {s.pickupTime} • {formatINR(s.monthlyFee)}/mo
-                    </Text>
-                  </View>
-                  {pickupStopId === s.id ? <Check size={16} color={colors.primary} /> : null}
-                </TouchableOpacity>
-              ))}
-            </View>
-          ) : null}
-
-          {/* Monthly Fee | Joining Date (Split Segmented Pill Row) */}
-          <View style={styles.splitPillRow}>
-            <View
-              style={[
-                styles.splitPillLeft,
-                { backgroundColor: isDark ? colors.cardAlt : '#EDF7FF' },
-              ]}
-            >
-              <TextInput
-                value={monthlyFee}
-                onChangeText={setMonthlyFee}
-                placeholder="Fee (₹)"
-                placeholderTextColor={isDark ? '#94A3B8' : '#64748B'}
-                keyboardType="numeric"
-                style={[styles.pillInputText, { color: colors.text }]}
-              />
-            </View>
-            <View
-              style={[
-                styles.splitPillRight,
-                { backgroundColor: isDark ? colors.cardAlt : '#EDF7FF' },
-              ]}
-            >
-              <TextInput
-                value={joiningDate}
-                onChangeText={setJoiningDate}
-                placeholder="Joining Date"
-                placeholderTextColor={isDark ? '#94A3B8' : '#64748B'}
-                style={[styles.pillInputText, { color: colors.text, flex: 1 }]}
-              />
-            </View>
-          </View>
-
-          {editingStudent && pickupStopId !== editingStudent.pickupStopId ? (
-            <View
-              style={[
-                styles.stopChangeBox,
-                { backgroundColor: colors.infoBg, borderColor: colors.secondary },
-              ]}
-            >
-              <Text
-                style={{
-                  color: colors.secondary,
-                  fontSize: 12,
-                  fontWeight: '700',
-                  marginBottom: 8,
-                }}
-              >
-                Amount changes from {formatINR(editingStudent.monthlyFee)} to{' '}
-                {formatINR(Number(monthlyFee) || 0)} starting from the changed date below:
-              </Text>
+            {deptDropdownOpen ? (
               <View
                 style={[
-                  styles.pillInputBox,
-                  { backgroundColor: colors.card },
+                  styles.dropdownMenu,
+                  { backgroundColor: colors.card, borderColor: colors.border },
+                ]}
+              >
+                {DEPARTMENT_OPTIONS.map((opt, idx) => (
+                  <TouchableOpacity
+                    key={opt.short}
+                    onPress={() => {
+                      setDepartment(opt.short);
+                      setDeptDropdownOpen(false);
+                    }}
+                    style={[
+                      styles.dropdownItem,
+                      {
+                        borderBottomColor: colors.border,
+                        borderBottomWidth:
+                          idx === DEPARTMENT_OPTIONS.length - 1 ? 0 : 1,
+                      },
+                    ]}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text
+                        style={{
+                          color:
+                            department.toLowerCase() === opt.short.toLowerCase()
+                              ? colors.primary
+                              : colors.text,
+                          fontSize: 13,
+                          fontWeight: '700',
+                        }}
+                      >
+                        {opt.short}
+                      </Text>
+                      <Text style={{ color: colors.textMuted, fontSize: 11 }}>
+                        {opt.full}
+                      </Text>
+                    </View>
+                    {department.toLowerCase() === opt.short.toLowerCase() ? (
+                      <Check size={16} color={colors.primary} />
+                    ) : null}
+                  </TouchableOpacity>
+                ))}
+              </View>
+            ) : null}
+
+            {yearDropdownOpen ? (
+              <View
+                style={[
+                  styles.dropdownMenu,
+                  { backgroundColor: colors.card, borderColor: colors.border },
+                ]}
+              >
+                {['I Year', 'II Year', 'III Year', 'IV Year'].map((yr, idx) => (
+                  <TouchableOpacity
+                    key={yr}
+                    onPress={() => {
+                      setAcademicYear(yr);
+                      setYearDropdownOpen(false);
+                    }}
+                    style={[
+                      styles.dropdownItem,
+                      {
+                        borderBottomColor: colors.border,
+                        borderBottomWidth: idx === 3 ? 0 : 1,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={{
+                        color: academicYear === yr ? colors.primary : colors.text,
+                        fontSize: 13,
+                        fontWeight: academicYear === yr ? '700' : '600',
+                      }}
+                    >
+                      {yr}
+                    </Text>
+                    {academicYear === yr ? (
+                      <Check size={16} color={colors.primary} />
+                    ) : null}
+                  </TouchableOpacity>
+                ))}
+              </View>
+            ) : null}
+
+            {/* Student Mobile | Parent Mobile (Split Segmented Pill Row) */}
+            <View style={styles.splitPillRow}>
+              <View
+                style={[
+                  styles.splitPillLeft,
+                  {
+                    backgroundColor: isDark
+                      ? 'rgba(255, 255, 255, 0.08)'
+                      : 'rgba(255, 255, 255, 0.78)',
+                    borderColor: isDark
+                      ? 'rgba(255, 255, 255, 0.14)'
+                      : 'rgba(255, 255, 255, 0.95)',
+                  },
                 ]}
               >
                 <TextInput
-                  value={stopEffectiveDate}
-                  onChangeText={setStopEffectiveDate}
-                  placeholder="Changed Date (YYYY-MM-DD) *"
+                  value={studentMobile}
+                  onChangeText={setStudentMobile}
+                  placeholder="Student Mobile *"
                   placeholderTextColor={isDark ? '#94A3B8' : '#64748B'}
+                  keyboardType="phone-pad"
+                  maxLength={10}
                   style={[styles.pillInputText, { color: colors.text }]}
                 />
               </View>
+              <View
+                style={[
+                  styles.splitPillRight,
+                  {
+                    backgroundColor: isDark
+                      ? 'rgba(255, 255, 255, 0.08)'
+                      : 'rgba(255, 255, 255, 0.78)',
+                    borderColor: isDark
+                      ? 'rgba(255, 255, 255, 0.14)'
+                      : 'rgba(255, 255, 255, 0.95)',
+                  },
+                ]}
+              >
+                <TextInput
+                  value={parentMobile}
+                  onChangeText={setParentMobile}
+                  placeholder="Parent Mobile *"
+                  placeholderTextColor={isDark ? '#94A3B8' : '#64748B'}
+                  keyboardType="phone-pad"
+                  maxLength={10}
+                  style={[styles.pillInputText, { color: colors.text, flex: 1 }]}
+                />
+              </View>
             </View>
-          ) : null}
 
-          <TouchableOpacity
-            activeOpacity={0.85}
-            disabled={formBusy}
-            onPress={() => void handleSaveStudent()}
-            style={[
-              styles.pillSubmitBtn,
-              { backgroundColor: colors.primary },
-              formBusy && { opacity: 0.7 },
-            ]}
-          >
-            {formBusy ? (
-              <ActivityIndicator color="#FFFFFF" />
-            ) : (
-              <Text style={styles.pillSubmitText}>
-                {editingStudent ? 'Save Changes' : 'Create Student'}
-              </Text>
-            )}
-          </TouchableOpacity>
-        </View>
-      </AppModal>
+            {/* Email Address (Full Pill) */}
+            <View
+              style={[
+                styles.pillInputBox,
+                {
+                  backgroundColor: isDark
+                    ? 'rgba(255, 255, 255, 0.08)'
+                    : 'rgba(255, 255, 255, 0.78)',
+                  borderColor: isDark
+                    ? 'rgba(255, 255, 255, 0.14)'
+                    : 'rgba(255, 255, 255, 0.95)',
+                },
+              ]}
+            >
+              <TextInput
+                value={email}
+                onChangeText={setEmail}
+                placeholder="Email *"
+                placeholderTextColor={isDark ? '#94A3B8' : '#64748B'}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                style={[styles.pillInputText, { color: colors.text }]}
+              />
+            </View>
+
+            {/* Assign Pickup Stop | Chevron Cap (Segmented Pill Dropdown) */}
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={() => {
+                setStopDropdownOpen((o) => !o);
+                setDeptDropdownOpen(false);
+                setYearDropdownOpen(false);
+              }}
+              style={styles.splitPillRow}
+            >
+              <View
+                style={[
+                  styles.splitStopLeft,
+                  {
+                    backgroundColor: isDark
+                      ? 'rgba(255, 255, 255, 0.08)'
+                      : 'rgba(255, 255, 255, 0.78)',
+                    borderColor: isDark
+                      ? 'rgba(255, 255, 255, 0.14)'
+                      : 'rgba(255, 255, 255, 0.95)',
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.pillInputText,
+                    {
+                      color: pickupStopId
+                        ? colors.text
+                        : isDark
+                          ? '#94A3B8'
+                          : '#64748B',
+                    },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {pickupStopId && stopMap.get(pickupStopId)
+                    ? `${stopMap.get(pickupStopId)!.name} (${stopMap.get(pickupStopId)!.pickupTime})`
+                    : 'Assign Pickup Stop'}
+                </Text>
+              </View>
+              <View
+                style={[
+                  styles.splitCapRight,
+                  {
+                    backgroundColor: isDark
+                      ? 'rgba(255, 255, 255, 0.08)'
+                      : 'rgba(255, 255, 255, 0.78)',
+                    borderColor: isDark
+                      ? 'rgba(255, 255, 255, 0.14)'
+                      : 'rgba(255, 255, 255, 0.95)',
+                  },
+                ]}
+              >
+                {stopDropdownOpen ? (
+                  <ChevronUp size={18} color={colors.textMuted} />
+                ) : (
+                  <ChevronDown size={18} color={colors.textMuted} />
+                )}
+              </View>
+            </TouchableOpacity>
+
+            {stopDropdownOpen ? (
+              <View
+                style={[
+                  styles.dropdownMenu,
+                  { backgroundColor: colors.card, borderColor: colors.border },
+                ]}
+              >
+                <TouchableOpacity
+                  onPress={() => handleSelectStopInForm(null)}
+                  style={[styles.dropdownItem, { borderBottomColor: colors.border }]}
+                >
+                  <Text
+                    style={{
+                      color: pickupStopId === null ? colors.primary : colors.text,
+                      fontSize: 13,
+                      fontWeight: pickupStopId === null ? '700' : '500',
+                    }}
+                  >
+                    Unassigned
+                  </Text>
+                  {pickupStopId === null ? (
+                    <Check size={16} color={colors.primary} />
+                  ) : null}
+                </TouchableOpacity>
+                {stops.map((s, idx) => (
+                  <TouchableOpacity
+                    key={s.id}
+                    onPress={() => handleSelectStopInForm(s.id)}
+                    style={[
+                      styles.dropdownItem,
+                      {
+                        borderBottomColor: colors.border,
+                        borderBottomWidth: idx === stops.length - 1 ? 0 : 1,
+                      },
+                    ]}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text
+                        style={{
+                          color: pickupStopId === s.id ? colors.primary : colors.text,
+                          fontSize: 13,
+                          fontWeight: pickupStopId === s.id ? '700' : '600',
+                        }}
+                      >
+                        {s.name}
+                      </Text>
+                      <Text style={{ color: colors.textMuted, fontSize: 11, marginTop: 1 }}>
+                        {s.pickupTime} • {formatINR(s.monthlyFee)}/mo
+                      </Text>
+                    </View>
+                    {pickupStopId === s.id ? (
+                      <Check size={16} color={colors.primary} />
+                    ) : null}
+                  </TouchableOpacity>
+                ))}
+              </View>
+            ) : null}
+
+            {/* Monthly Fee | Joining Date (Split Segmented Pill Row) */}
+            <View style={styles.splitPillRow}>
+              <View
+                style={[
+                  styles.splitPillLeft,
+                  {
+                    backgroundColor: isDark
+                      ? 'rgba(255, 255, 255, 0.08)'
+                      : 'rgba(255, 255, 255, 0.78)',
+                    borderColor: isDark
+                      ? 'rgba(255, 255, 255, 0.14)'
+                      : 'rgba(255, 255, 255, 0.95)',
+                  },
+                ]}
+              >
+                <TextInput
+                  value={monthlyFee}
+                  onChangeText={setMonthlyFee}
+                  placeholder="Fee (₹)"
+                  placeholderTextColor={isDark ? '#94A3B8' : '#64748B'}
+                  keyboardType="numeric"
+                  style={[styles.pillInputText, { color: colors.text }]}
+                />
+              </View>
+              <View
+                style={[
+                  styles.splitPillRight,
+                  {
+                    backgroundColor: isDark
+                      ? 'rgba(255, 255, 255, 0.08)'
+                      : 'rgba(255, 255, 255, 0.78)',
+                    borderColor: isDark
+                      ? 'rgba(255, 255, 255, 0.14)'
+                      : 'rgba(255, 255, 255, 0.95)',
+                  },
+                ]}
+              >
+                <TextInput
+                  value={joiningDate}
+                  onChangeText={setJoiningDate}
+                  placeholder="Joining Date"
+                  placeholderTextColor={isDark ? '#94A3B8' : '#64748B'}
+                  style={[styles.pillInputText, { color: colors.text, flex: 1 }]}
+                />
+              </View>
+            </View>
+
+            {editingStudent && pickupStopId !== editingStudent.pickupStopId ? (
+              <View
+                style={[
+                  styles.stopChangeBox,
+                  { backgroundColor: colors.infoBg, borderColor: colors.secondary },
+                ]}
+              >
+                <Text
+                  style={{
+                    color: colors.secondary,
+                    fontSize: 12,
+                    fontWeight: '700',
+                    marginBottom: 8,
+                  }}
+                >
+                  Amount changes from {formatINR(editingStudent.monthlyFee)} to{' '}
+                  {formatINR(Number(monthlyFee) || 0)} starting from the changed date below:
+                </Text>
+                <View
+                  style={[
+                    styles.pillInputBox,
+                    {
+                      backgroundColor: colors.card,
+                      borderColor: colors.border,
+                    },
+                  ]}
+                >
+                  <TextInput
+                    value={stopEffectiveDate}
+                    onChangeText={setStopEffectiveDate}
+                    placeholder="Changed Date (YYYY-MM-DD) *"
+                    placeholderTextColor={isDark ? '#94A3B8' : '#64748B'}
+                    style={[styles.pillInputText, { color: colors.text }]}
+                  />
+                </View>
+              </View>
+            ) : null}
+          </View>
+        </ScrollView>
+
+        <TouchableOpacity
+          activeOpacity={0.85}
+          disabled={formBusy}
+          onPress={() => void handleSaveStudent()}
+          style={[
+            styles.pillSubmitBtn,
+            { backgroundColor: colors.primary },
+            formBusy && { opacity: 0.7 },
+          ]}
+        >
+          {formBusy ? (
+            <ActivityIndicator color="#FFFFFF" />
+          ) : (
+            <Text style={styles.pillSubmitText}>
+              {editingStudent ? 'Save Changes' : 'Create Student'}
+            </Text>
+          )}
+        </TouchableOpacity>
+      </CenterBlurCardModal>
     </SafeAreaView>
   );
 }
@@ -953,16 +982,6 @@ function getInitials(name: string): string {
   if (parts.length === 0) return 'S';
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-}
-
-function DetailLine({ label, value }: { label: string; value: string }) {
-  const { colors } = useTheme();
-  return (
-    <View style={[styles.detailLine, { borderBottomColor: colors.border }]}>
-      <Text style={{ color: colors.textMuted, fontSize: 13 }}>{label}</Text>
-      <Text style={{ color: colors.text, fontSize: 13, fontWeight: '600' }}>{value}</Text>
-    </View>
-  );
 }
 
 const styles = StyleSheet.create({
@@ -1003,12 +1022,6 @@ const styles = StyleSheet.create({
   cardBanner: {
     height: 44,
     borderRadius: 14,
-    overflow: 'hidden',
-    position: 'relative',
-  },
-  modalBanner: {
-    height: 76,
-    borderRadius: 18,
     overflow: 'hidden',
     position: 'relative',
   },
@@ -1055,31 +1068,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '900',
   },
-  modalAvatarWrap: {
-    alignItems: 'center',
-    marginTop: -34,
-    marginBottom: 14,
-  },
-  modalAvatarOuter: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    borderWidth: 3,
-    padding: 3,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  modalAvatarInner: {
-    width: '100%',
-    height: '100%',
-    borderRadius: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  modalAvatarInitials: {
-    fontSize: 22,
-    fontWeight: '900',
-  },
   cardName: {
     fontSize: 14,
     fontWeight: '800',
@@ -1111,33 +1099,52 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     marginTop: 2,
   },
-  detailLine: {
+  formHeaderRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: 8,
-    borderBottomWidth: 1,
-  },
-  histHeading: {
-    fontSize: 15,
-    fontWeight: '700',
-    marginTop: spacing.xl,
-    marginBottom: spacing.sm,
-  },
-  payHistRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 8,
-    borderBottomWidth: 1,
+    gap: 12,
+    marginBottom: 14,
+    flexShrink: 0,
+  },
+  formHeaderBadge: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  formCardTitle: {
+    fontSize: 19,
+    fontWeight: '700',
+    letterSpacing: -0.3,
+  },
+  formCardSub: {
+    fontSize: 12.5,
+    fontWeight: '500',
+    marginTop: 1,
+  },
+  formCloseBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  formScrollArea: {
+    flexGrow: 0,
+    flexShrink: 1,
   },
   pillFormStack: {
-    gap: 12,
-    paddingTop: 4,
+    gap: 10,
+    paddingBottom: 6,
   },
   pillInputBox: {
-    height: 54,
-    borderRadius: 27,
-    paddingHorizontal: 20,
+    height: 50,
+    borderRadius: 25,
+    borderWidth: 1,
+    paddingHorizontal: 18,
     justifyContent: 'center',
   },
   splitPillRow: {
@@ -1147,21 +1154,23 @@ const styles = StyleSheet.create({
   },
   splitPillLeft: {
     flex: 1,
-    height: 54,
-    borderTopLeftRadius: 27,
-    borderBottomLeftRadius: 27,
-    borderTopRightRadius: 6,
-    borderBottomRightRadius: 6,
-    paddingHorizontal: 18,
+    height: 50,
+    borderTopLeftRadius: 25,
+    borderBottomLeftRadius: 25,
+    borderTopRightRadius: 7,
+    borderBottomRightRadius: 7,
+    borderWidth: 1,
+    paddingHorizontal: 16,
     justifyContent: 'center',
   },
   splitPillRight: {
     flex: 1,
-    height: 54,
-    borderTopLeftRadius: 6,
-    borderBottomLeftRadius: 6,
-    borderTopRightRadius: 27,
-    borderBottomRightRadius: 27,
+    height: 50,
+    borderTopLeftRadius: 7,
+    borderBottomLeftRadius: 7,
+    borderTopRightRadius: 25,
+    borderBottomRightRadius: 25,
+    borderWidth: 1,
     paddingHorizontal: 16,
     flexDirection: 'row',
     alignItems: 'center',
@@ -1170,34 +1179,42 @@ const styles = StyleSheet.create({
   },
   splitStopLeft: {
     flex: 1,
-    height: 54,
-    borderTopLeftRadius: 27,
-    borderBottomLeftRadius: 27,
-    borderTopRightRadius: 6,
-    borderBottomRightRadius: 6,
-    paddingHorizontal: 20,
+    height: 50,
+    borderTopLeftRadius: 25,
+    borderBottomLeftRadius: 25,
+    borderTopRightRadius: 7,
+    borderBottomRightRadius: 7,
+    borderWidth: 1,
+    paddingHorizontal: 18,
     justifyContent: 'center',
   },
   splitCapRight: {
-    width: 60,
-    height: 54,
-    borderTopLeftRadius: 6,
-    borderBottomLeftRadius: 6,
-    borderTopRightRadius: 27,
-    borderBottomRightRadius: 27,
+    width: 54,
+    height: 50,
+    borderTopLeftRadius: 7,
+    borderBottomLeftRadius: 7,
+    borderTopRightRadius: 25,
+    borderBottomRightRadius: 25,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   pillInputText: {
-    fontSize: 14,
+    fontSize: 13.5,
     fontWeight: '500',
   },
   pillSubmitBtn: {
-    height: 54,
-    borderRadius: 27,
+    height: 52,
+    borderRadius: 26,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 6,
+    marginTop: 14,
+    flexShrink: 0,
+    shadowColor: '#0284C7',
+    shadowOpacity: 0.22,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
   },
   pillSubmitText: {
     color: '#FFFFFF',

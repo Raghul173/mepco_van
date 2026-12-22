@@ -9,7 +9,6 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
-  Armchair,
   ArrowUpRight,
   Bus,
   CreditCard,
@@ -51,11 +50,6 @@ export function AdminDashboardScreen({ navigation }: { navigation: any }) {
     const total = metrics.currentMonthExpected;
     if (total <= 0) return 100;
     return Math.min(100, Math.round((metrics.currentMonthCollection / total) * 100));
-  }, [metrics]);
-
-  const seatRatio = useMemo(() => {
-    if (!metrics || metrics.totalCapacity <= 0) return 0;
-    return Math.min(100, Math.round((metrics.occupiedSeats / metrics.totalCapacity) * 100));
   }, [metrics]);
 
   return (
@@ -277,51 +271,6 @@ export function AdminDashboardScreen({ navigation }: { navigation: any }) {
                 />
               </View>
             </View>
-
-            {/* PANEL 3: Fee Collection & Seat Occupancy Visual Progress Card */}
-            <View
-              style={[
-                styles.bentoPanel,
-                { backgroundColor: colors.card, borderColor: colors.border },
-              ]}
-            >
-              <View style={styles.progressHead}>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.progressTitle, { color: colors.text }]}>
-                    Monthly &amp; Seat Summary
-                  </Text>
-                  <Text style={[styles.progressSub, { color: colors.textMuted }]}>
-                    Live collection and van capacity breakdown
-                  </Text>
-                </View>
-                <View
-                  style={[
-                    styles.seatIconBox,
-                    { backgroundColor: isDark ? colors.cardAlt : '#EAF5FF' },
-                  ]}
-                >
-                  <Armchair size={18} color={colors.secondary} />
-                </View>
-              </View>
-
-              <ProgressMeter
-                label="Fee Collection"
-                rightText={`${feeRatio}% (${formatINR(metrics.currentMonthCollection)})`}
-                percent={feeRatio}
-                fillColor={colors.primary}
-                trackColor={isDark ? colors.cardAlt : '#E0F2FE'}
-              />
-
-              <View style={{ height: 14 }} />
-
-              <ProgressMeter
-                label="Van Seat Occupancy"
-                rightText={`${metrics.occupiedSeats}/${metrics.totalCapacity} seats (${seatRatio}%)`}
-                percent={seatRatio}
-                fillColor={colors.secondary}
-                trackColor={isDark ? colors.cardAlt : '#EAF5FF'}
-              />
-            </View>
           </View>
         ) : null}
       </ScrollView>
@@ -407,38 +356,6 @@ function BentoLightTile({
         <Text style={[styles.lightTileBadgeText, { color: badgeColor }]}>{badge}</Text>
       </View>
     </TouchableOpacity>
-  );
-}
-
-function ProgressMeter({
-  label,
-  rightText,
-  percent,
-  fillColor,
-  trackColor,
-}: {
-  label: string;
-  rightText: string;
-  percent: number;
-  fillColor: string;
-  trackColor: string;
-}) {
-  const { colors } = useTheme();
-  return (
-    <View>
-      <View style={styles.meterLabelRow}>
-        <Text style={[styles.meterLabel, { color: colors.text }]}>{label}</Text>
-        <Text style={[styles.meterRight, { color: colors.textMuted }]}>{rightText}</Text>
-      </View>
-      <View style={[styles.meterTrack, { backgroundColor: trackColor }]}>
-        <View
-          style={[
-            styles.meterFill,
-            { width: `${Math.max(4, percent)}%`, backgroundColor: fillColor },
-          ]}
-        />
-      </View>
-    </View>
   );
 }
 
@@ -639,37 +556,4 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   lightTileBadgeText: { fontSize: 10, fontWeight: '700' },
-  progressHead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: spacing.md,
-    gap: 10,
-  },
-  progressTitle: { fontSize: 16, fontWeight: '800' },
-  progressSub: { fontSize: 12, marginTop: 2 },
-  seatIconBox: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  meterLabelRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 6,
-  },
-  meterLabel: { fontSize: 12, fontWeight: '700' },
-  meterRight: { fontSize: 12, fontWeight: '600' },
-  meterTrack: {
-    height: 12,
-    borderRadius: radius.full,
-    overflow: 'hidden',
-  },
-  meterFill: {
-    height: 12,
-    borderRadius: radius.full,
-  },
 });

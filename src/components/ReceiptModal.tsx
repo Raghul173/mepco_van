@@ -1,19 +1,25 @@
 import React, { useState } from 'react';
 import {
-  ActivityIndicator,
   Alert,
+  ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import { Download, Mail, Receipt, X } from 'lucide-react-native';
+import { CenterBlurCardModal } from './CenterBlurCardModal';
+import { CenterCardHeader, PillActionButton } from './GlassUI';
+import { StatusBadge } from './ui';
 import { useTheme } from '../context/ThemeContext';
 import { Payment, Student, VanSettings } from '../types/domain';
 import { buildPaymentReceiptHtml, exportHtmlAsPdfAndShare } from '../utils/exportHelpers';
-import { formatDateDisplay, formatINR, formatMonthLabel, formatPaymentMode } from '../utils/formatters';
-import { radius, spacing } from '../theme/theme';
-import { AppModal, StatusBadge } from './ui';
+import {
+  formatDateDisplay,
+  formatINR,
+  formatMonthLabel,
+  formatPaymentMode,
+} from '../utils/formatters';
+import { spacing } from '../theme/theme';
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -37,17 +43,24 @@ export function ReceiptModal({
 }) {
   const { colors, isDark } = useTheme();
   const [exporting, setExporting] = useState(false);
+  const [cachedPayment, setCachedPayment] = useState<Payment | null>(payment);
 
-  if (!payment) return null;
+  if (payment && payment !== cachedPayment) {
+    setCachedPayment(payment);
+  }
 
-  const modeLabel = formatPaymentMode(payment.paymentMode);
+  const activePayment = payment ?? cachedPayment;
+  if (!activePayment) return null;
+
+  const modeLabel = formatPaymentMode(activePayment.paymentMode);
+  const studentName = student?.fullName ?? activePayment.studentId;
 
   const handleDownloadPdf = async () => {
     if (!settings) return;
     setExporting(true);
     try {
-      const html = buildPaymentReceiptHtml(payment, student, settings);
-      await exportHtmlAsPdfAndShare(html, `Receipt ${payment.receiptNumber}`);
+      const html = buildPaymentReceiptHtml(activePayment, student, settings);
+      await exportHtmlAsPdfAndShare(html, `Receipt ${activePayment.receiptNumber}`);
     } catch (err) {
       Alert.alert(
         'Receipt Export',
@@ -58,150 +71,147 @@ export function ReceiptModal({
     }
   };
 
-  const studentName = student?.fullName ?? payment.studentId;
+  const glassCardBg = isDark
+    ? 'rgba(255, 255, 255, 0.06)'
+    : 'rgba(255, 255, 255, 0.64)';
+  const glassCardBorder = isDark
+    ? 'rgba(255, 255, 255, 0.14)'
+    : 'rgba(255, 255, 255, 0.9)';
+  const dividerColor = isDark
+    ? 'rgba(255, 255, 255, 0.12)'
+    : 'rgba(15, 23, 42, 0.08)';
 
   return (
-    <AppModal visible={visible} title="Payment Details" onClose={onClose}>
-      {/* Top Invoice-Style Summary */}
-      <View style={styles.heroHeader}>
-        <View style={styles.idRow}>
-          <Receipt size={15} color={colors.textMuted} />
-          <Text style={[styles.receiptNo, { color: colors.textMuted }]}>
-            {payment.receiptNumber}
-          </Text>
+    <CenterBlurCardModal
+      visible={visible && !!payment}
+      onClose={onClose}
+      maxWidth={390}
+      maxHeightRatio={0.86}
+    >
+      <CenterCardHeader
+        icon={<Receipt size={18} color={colors.primary} strokeWidth={2.1} />}
+        title="Payment Receipt"
+        subtitle={activePayment.receiptNumber}
+        onClose={onClose}
+      />
+
+      <ScrollView
+        style={styles.scrollArea}
+        showsVerticalScrollIndicator={false}
+        bounces={false}
+        contentContainerStyle={styles.scrollContent}
+      >
+        {/* Hero Amount + Status */}
+        <View style={styles.heroRow}>
+          <View>
+            <Text style={[styles.amountText, { color: colors.text }]}>
+              {formatINR(activePayment.amount)}
+            </Text>
+            <Text style={[styles.dateSub, { color: colors.textMuted }]}>
+              {formatDateDisplay(activePayment.paymentDate)}
+              {activePayment.paymentTime ? ` • ${activePayment.paymentTime}` : ''}
+            </Text>
+          </View>
           <StatusBadge
-            label={payment.status === 'completed' ? 'Paid' : 'Reversed'}
-            tone={payment.status === 'completed' ? 'success' : 'danger'}
+            label={activePayment.status === 'completed' ? 'Paid' : 'Reversed'}
+            tone={activePayment.status === 'completed' ? 'success' : 'danger'}
           />
         </View>
 
-        <Text style={[styles.amountText, { color: colors.text }]}>
-          {formatINR(payment.amount)}
-        </Text>
-
-        <View style={styles.dateGrid}>
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.dateLbl, { color: colors.textMuted }]}>Payment Date</Text>
-            <Text style={[styles.dateVal, { color: colors.text }]}>
-              {formatDateDisplay(payment.paymentDate)}
-            </Text>
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.dateLbl, { color: colors.textMuted }]}>Payment Time</Text>
-            <Text style={[styles.dateVal, { color: colors.text }]}>
-              {payment.paymentTime || '-'}
-            </Text>
-          </View>
-        </View>
-      </View>
-
-      <View style={[styles.dashedDivider, { borderColor: colors.border }]} />
-
-      {/* Billed To Inset Card */}
-      <View
-        style={[
-          styles.insetCard,
-          {
-            backgroundColor: isDark ? colors.cardAlt : '#F8FBFF',
-            borderColor: colors.border,
-          },
-        ]}
-      >
-        <Text style={[styles.insetHead, { color: colors.text }]}>Billed to</Text>
-        <View style={styles.billedRow}>
-          <View
-            style={[
-              styles.avatarCircle,
-              { backgroundColor: isDark ? colors.card : '#E0F2FE' },
-            ]}
-          >
-            <Text style={[styles.avatarText, { color: colors.primary }]}>
-              {getInitials(studentName)}
-            </Text>
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.billedName, { color: colors.text }]}>{studentName}</Text>
-            <View style={styles.billedMetaRow}>
-              <Mail size={12} color={colors.secondary} />
-              <Text style={[styles.billedMeta, { color: colors.textMuted }]} numberOfLines={1}>
-                {student?.department ?? settings?.vanName ?? 'College Van'}
-                {student?.email ? ` • ${student.email}` : ''}
+        {/* Billed To Glass Card */}
+        <View
+          style={[
+            styles.glassSection,
+            { backgroundColor: glassCardBg, borderColor: glassCardBorder },
+          ]}
+        >
+          <Text style={[styles.sectionMicro, { color: colors.textMuted }]}>
+            BILLED TO
+          </Text>
+          <View style={styles.billedRow}>
+            <View
+              style={[
+                styles.avatarCircle,
+                { backgroundColor: isDark ? 'rgba(14, 165, 233, 0.22)' : '#DDF1FE' },
+              ]}
+            >
+              <Text style={[styles.avatarText, { color: colors.primary }]}>
+                {getInitials(studentName)}
               </Text>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.billedName, { color: colors.text }]}>
+                {studentName}
+              </Text>
+              <View style={styles.billedMetaRow}>
+                <Mail size={12} color={colors.secondary} />
+                <Text
+                  style={[styles.billedMeta, { color: colors.textMuted }]}
+                  numberOfLines={1}
+                >
+                  {student?.department ?? settings?.vanName ?? 'College Van'}
+                  {student?.email ? ` • ${student.email}` : ''}
+                </Text>
+              </View>
             </View>
           </View>
         </View>
-      </View>
 
-      {/* Item / Payment Details Card */}
-      <View
-        style={[
-          styles.insetCard,
-          {
-            backgroundColor: isDark ? colors.cardAlt : '#F8FBFF',
-            borderColor: colors.border,
-            marginTop: spacing.md,
-          },
-        ]}
-      >
-        <Text style={[styles.insetHead, { color: colors.text }]}>Payment Details</Text>
-        <View style={[styles.tableHead, { borderBottomColor: colors.border }]}>
-          <Text style={[styles.thText, { color: colors.textMuted }]}>Description</Text>
-          <Text style={[styles.thText, { color: colors.textMuted }]}>Value</Text>
-        </View>
-
-        <DetailRow label="Billing Month" value={formatMonthLabel(payment.billingMonth)} />
-        <DetailRow label="Payment Mode" value={modeLabel} />
-        {payment.upiReference ? (
-          <DetailRow label="Reference ID" value={payment.upiReference} />
-        ) : null}
-        <DetailRow label="Recorded By" value={payment.recordedBy} />
-        <DetailRow label="Remarks" value={payment.remarks || '-'} />
-
-        <View style={[styles.totalRow, { borderTopColor: colors.border }]}>
-          <Text style={[styles.totalLabel, { color: colors.text }]}>Total Paid</Text>
-          <Text style={[styles.totalVal, { color: colors.primary }]}>
-            {formatINR(payment.amount)}
-          </Text>
-        </View>
-      </View>
-
-      {/* Two Bottom Pill Buttons */}
-      <View style={styles.bottomBtns}>
-        <TouchableOpacity
-          activeOpacity={0.8}
-          onPress={onClose}
+        {/* Payment Breakdown Glass Card */}
+        <View
           style={[
-            styles.pillOutlineBtn,
+            styles.glassSection,
             {
-              backgroundColor: colors.card,
-              borderColor: colors.border,
+              backgroundColor: glassCardBg,
+              borderColor: glassCardBorder,
+              marginTop: spacing.md,
             },
           ]}
         >
-          <X size={16} color={colors.text} />
-          <Text style={[styles.pillOutlineText, { color: colors.text }]}>Close</Text>
-        </TouchableOpacity>
+          <Text style={[styles.sectionMicro, { color: colors.textMuted }]}>
+            PAYMENT DETAILS
+          </Text>
+          <DetailRow
+            label="Billing Month"
+            value={formatMonthLabel(activePayment.billingMonth)}
+          />
+          <DetailRow label="Payment Mode" value={modeLabel} />
+          {activePayment.upiReference ? (
+            <DetailRow label="Reference ID" value={activePayment.upiReference} />
+          ) : null}
+          <DetailRow label="Recorded By" value={activePayment.recordedBy} />
+          <DetailRow label="Remarks" value={activePayment.remarks || '-'} />
 
-        <TouchableOpacity
-          activeOpacity={0.85}
-          disabled={exporting}
+          <View style={[styles.totalRow, { borderTopColor: dividerColor }]}>
+            <Text style={[styles.totalLabel, { color: colors.text }]}>
+              Total Paid
+            </Text>
+            <Text style={[styles.totalVal, { color: colors.primary }]}>
+              {formatINR(activePayment.amount)}
+            </Text>
+          </View>
+        </View>
+      </ScrollView>
+
+      {/* Bottom Pill Actions */}
+      <View style={styles.bottomBtns}>
+        <PillActionButton
+          title="Close"
+          variant="glass"
+          icon={<X size={15} color={colors.text} />}
+          onPress={onClose}
+          style={{ flex: 1 }}
+        />
+        <PillActionButton
+          title="Download PDF"
+          variant="primary"
+          loading={exporting}
+          icon={<Download size={15} color="#FFFFFF" />}
           onPress={() => void handleDownloadPdf()}
-          style={[
-            styles.pillPrimaryBtn,
-            { backgroundColor: colors.secondary, opacity: exporting ? 0.7 : 1 },
-          ]}
-        >
-          {exporting ? (
-            <ActivityIndicator size="small" color={colors.white} />
-          ) : (
-            <>
-              <Download size={16} color={colors.white} />
-              <Text style={styles.pillPrimaryText}>Download PDF</Text>
-            </>
-          )}
-        </TouchableOpacity>
+          style={{ flex: 1.3 }}
+        />
       </View>
-    </AppModal>
+    </CenterBlurCardModal>
   );
 }
 
@@ -216,52 +226,40 @@ function DetailRow({ label, value }: { label: string; value: string }) {
 }
 
 const styles = StyleSheet.create({
-  heroHeader: {
-    paddingHorizontal: 2,
+  scrollArea: {
+    flexGrow: 0,
+    flexShrink: 1,
   },
-  idRow: {
+  scrollContent: {
+    paddingBottom: 4,
+  },
+  heroRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-  },
-  receiptNo: {
-    fontSize: 13,
-    fontWeight: '700',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+    paddingHorizontal: 2,
   },
   amountText: {
-    fontSize: 34,
-    fontWeight: '900',
-    marginTop: 8,
-    letterSpacing: -0.5,
-  },
-  dateGrid: {
-    flexDirection: 'row',
-    gap: 16,
-    marginTop: 12,
-  },
-  dateLbl: {
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  dateVal: {
-    fontSize: 13,
-    fontWeight: '700',
-    marginTop: 3,
-  },
-  dashedDivider: {
-    borderBottomWidth: 1,
-    borderStyle: 'dashed',
-    marginVertical: spacing.lg,
-  },
-  insetCard: {
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    padding: spacing.md,
-  },
-  insetHead: {
-    fontSize: 14,
+    fontSize: 32,
     fontWeight: '800',
-    marginBottom: 10,
+    letterSpacing: -0.6,
+  },
+  dateSub: {
+    fontSize: 12.5,
+    fontWeight: '500',
+    marginTop: 2,
+  },
+  glassSection: {
+    borderRadius: 20,
+    borderWidth: 1,
+    padding: 14,
+  },
+  sectionMicro: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    letterSpacing: 0.6,
+    marginBottom: 8,
   },
   billedRow: {
     flexDirection: 'row',
@@ -287,27 +285,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    marginTop: 3,
+    marginTop: 2,
   },
   billedMeta: {
     fontSize: 12,
     flexShrink: 1,
   },
-  tableHead: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingBottom: 6,
-    marginBottom: 6,
-    borderBottomWidth: 1,
-  },
-  thText: {
-    fontSize: 11,
-    fontWeight: '700',
-  },
   detailRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    paddingVertical: 6,
+    paddingVertical: 5.5,
     gap: 12,
   },
   rowLabel: {
@@ -328,44 +315,17 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
   },
   totalLabel: {
-    fontSize: 15,
-    fontWeight: '800',
+    fontSize: 14.5,
+    fontWeight: '700',
   },
   totalVal: {
     fontSize: 17,
-    fontWeight: '900',
+    fontWeight: '800',
   },
   bottomBtns: {
     flexDirection: 'row',
-    gap: 12,
-    marginTop: spacing.xl,
-  },
-  pillOutlineBtn: {
-    flex: 1,
-    height: 48,
-    borderRadius: radius.full,
-    borderWidth: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  pillOutlineText: {
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  pillPrimaryBtn: {
-    flex: 1,
-    height: 48,
-    borderRadius: radius.full,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  pillPrimaryText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '700',
+    gap: 10,
+    marginTop: 16,
+    flexShrink: 0,
   },
 });

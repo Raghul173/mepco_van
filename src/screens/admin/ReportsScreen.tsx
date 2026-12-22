@@ -1,13 +1,19 @@
 import React, { useMemo, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Download, FileSpreadsheet } from 'lucide-react-native';
 import {
-  AppButton,
+  ActivityIndicator,
+  Alert,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { Download, FileSpreadsheet } from 'lucide-react-native';
+import { PillInput } from '../../components/GlassUI';
+import {
   AppCard,
   ErrorBanner,
   FilterChips,
-  FormField,
   LoadingSkeleton,
   StatusBadge,
 } from '../../components/ui';
@@ -29,7 +35,7 @@ import {
   getCurrentBillingMonth,
   getPreviousBillingMonth,
 } from '../../utils/formatters';
-import { spacing } from '../../theme/theme';
+import { radius, spacing } from '../../theme/theme';
 
 type ReportType =
   | 'monthly_collection'
@@ -208,7 +214,19 @@ export function ReportsScreen() {
         };
       }
     }
-  }, [bills, fromDate, payments, reportType, selectedMonth, stops, studentMap, stopMap, students, toDate, totalOutstandingAll]);
+  }, [
+    bills,
+    fromDate,
+    payments,
+    reportType,
+    selectedMonth,
+    stops,
+    studentMap,
+    stopMap,
+    students,
+    toDate,
+    totalOutstandingAll,
+  ]);
 
   const handleExportPdf = async () => {
     setExportBusy(true);
@@ -266,9 +284,13 @@ export function ReportsScreen() {
   };
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
-      <ScrollView contentContainerStyle={styles.scroll}>
-        <Text style={[styles.title, { color: colors.text }]}>Reports & Analytics</Text>
+    <View style={[styles.safe, { backgroundColor: colors.background }]}>
+      <ScrollView
+        contentContainerStyle={styles.scroll}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
+        <Text style={[styles.title, { color: colors.text }]}>Reports &amp; Analytics</Text>
         <Text style={[styles.sub, { color: colors.textMuted, marginBottom: spacing.md }]}>
           Total Outstanding Balance: {formatINR(totalOutstandingAll)}
         </Text>
@@ -293,23 +315,24 @@ export function ReportsScreen() {
           options={monthOptions}
         />
 
-        <View style={{ flexDirection: 'row', gap: 10, marginTop: 6 }}>
-          <View style={{ flex: 1 }}>
-            <FormField
-              label="From Date (Optional)"
-              value={fromDate}
-              onChangeText={setFromDate}
-              placeholder="YYYY-MM-DD"
-            />
-          </View>
-          <View style={{ flex: 1 }}>
-            <FormField
-              label="To Date (Optional)"
-              value={toDate}
-              onChangeText={setToDate}
-              placeholder="YYYY-MM-DD"
-            />
-          </View>
+        {/* Segmented Pill Date Filters */}
+        <View style={styles.splitDateRow}>
+          <PillInput
+            label="From Date (Optional)"
+            variant="left"
+            surface="solid"
+            value={fromDate}
+            onChangeText={setFromDate}
+            placeholder="YYYY-MM-DD"
+          />
+          <PillInput
+            label="To Date (Optional)"
+            variant="right"
+            surface="solid"
+            value={toDate}
+            onChangeText={setToDate}
+            placeholder="YYYY-MM-DD"
+          />
         </View>
 
         {loading && students.length === 0 ? (
@@ -329,30 +352,39 @@ export function ReportsScreen() {
             </View>
 
             <View style={styles.exportRow}>
-              <AppButton
-                title="PDF"
-                variant="secondary"
-                style={{ flex: 1, minHeight: 40 }}
-                loading={exportBusy}
-                icon={<Download size={15} color={colors.white} />}
-                onPress={handleExportPdf}
-              />
-              <AppButton
-                title="Excel"
-                variant="primary"
-                style={{ flex: 1, minHeight: 40 }}
-                loading={exportBusy}
-                icon={<FileSpreadsheet size={15} color={colors.white} />}
-                onPress={handleExportExcel}
-              />
-              <AppButton
-                title="CSV"
-                variant="accent"
-                style={{ flex: 1, minHeight: 40 }}
-                loading={exportBusy}
-                icon={<FileSpreadsheet size={15} color={colors.white} />}
-                onPress={handleExportCsv}
-              />
+              <TouchableOpacity
+                activeOpacity={0.85}
+                disabled={exportBusy}
+                onPress={() => void handleExportPdf()}
+                style={[styles.exportPillBtn, { backgroundColor: colors.secondary }]}
+              >
+                {exportBusy ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <>
+                    <Download size={14} color="#FFFFFF" />
+                    <Text style={styles.exportPillText}>PDF</Text>
+                  </>
+                )}
+              </TouchableOpacity>
+              <TouchableOpacity
+                activeOpacity={0.85}
+                disabled={exportBusy}
+                onPress={() => void handleExportExcel()}
+                style={[styles.exportPillBtn, { backgroundColor: colors.primary }]}
+              >
+                <FileSpreadsheet size={14} color="#FFFFFF" />
+                <Text style={styles.exportPillText}>Excel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                activeOpacity={0.85}
+                disabled={exportBusy}
+                onPress={() => void handleExportCsv()}
+                style={[styles.exportPillBtn, { backgroundColor: colors.accent }]}
+              >
+                <FileSpreadsheet size={14} color="#FFFFFF" />
+                <Text style={styles.exportPillText}>CSV</Text>
+              </TouchableOpacity>
             </View>
 
             {reportData.rows.length === 0 ? (
@@ -360,7 +392,10 @@ export function ReportsScreen() {
                 No matching records for the selected filters.
               </Text>
             ) : (
-              <ScrollView horizontal style={{ marginTop: spacing.md }}>
+              <ScrollView
+                horizontal
+                style={[styles.tableWrap, { borderColor: colors.border }]}
+              >
                 <View>
                   <View style={[styles.tRow, { backgroundColor: colors.primary }]}>
                     {reportData.headers.map((h) => (
@@ -376,7 +411,7 @@ export function ReportsScreen() {
                         styles.tRow,
                         {
                           borderBottomColor: colors.border,
-                          borderBottomWidth: 1,
+                          borderBottomWidth: idx === reportData.rows.length - 1 ? 0 : 1,
                           backgroundColor:
                             idx % 2 === 1 ? colors.cardAlt : colors.card,
                         },
@@ -395,15 +430,21 @@ export function ReportsScreen() {
           </AppCard>
         )}
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  scroll: { padding: spacing.lg, paddingBottom: 32 },
+  scroll: { padding: spacing.lg, paddingBottom: 112 },
   title: { fontSize: 22, fontWeight: '800' },
   sub: { fontSize: 13, fontWeight: '600', marginTop: 2 },
+  splitDateRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 10,
+  },
   cardHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -412,20 +453,40 @@ const styles = StyleSheet.create({
   },
   repTitle: { fontSize: 16, fontWeight: '700' },
   repSub: { fontSize: 12, marginTop: 2 },
-  exportRow: { flexDirection: 'row', gap: 10, marginTop: spacing.md },
+  exportRow: { flexDirection: 'row', gap: 8, marginTop: spacing.md },
+  exportPillBtn: {
+    flex: 1,
+    height: 40,
+    borderRadius: radius.full,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  exportPillText: {
+    color: '#FFFFFF',
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  tableWrap: {
+    marginTop: spacing.md,
+    borderRadius: 14,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
   tRow: { flexDirection: 'row', alignItems: 'center' },
   thCell: {
     width: 118,
-    paddingHorizontal: 8,
-    paddingVertical: 9,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
     color: '#fff',
     fontSize: 12,
     fontWeight: '700',
   },
   tdCell: {
     width: 118,
-    paddingHorizontal: 8,
-    paddingVertical: 9,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
     fontSize: 12,
   },
 });
