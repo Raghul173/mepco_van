@@ -3,6 +3,7 @@ import test from 'node:test';
 import { MockDataService, ServiceError } from '../src/services/MockDataService';
 import {
   buildExcelWorkbookXml,
+  buildMonthlyBusBillHtml,
   buildPaymentReceiptHtml,
   buildReportTableHtml,
   escapeHtml,
@@ -11,11 +12,13 @@ import {
   formatDateDisplay,
   formatINR,
   formatMonthLabel,
+  formatPaymentMode,
   getCurrentBillingMonth,
   getCurrentTimeDisplay,
   getNextBillingMonth,
   sanitizeCsvCell,
 } from '../src/utils/formatters';
+import { matchesDepartmentQuery } from '../src/utils/departments';
 import { isValidEmail, isValidMobile } from '../src/utils/validators';
 
 function makeService() {
@@ -133,12 +136,31 @@ test('4. Student request submission, duplicate pending guard & cancellation', as
 test('5. Admin request approval updates student membership, stop, fee, seats & notifies', async () => {
   const svc = makeService();
   const admin = await svc.loginAdmin('admin', 'Admin@123');
+  const pendingUser = await svc.registerStudent({
+    fullName: 'Pending Applicant',
+    department: 'CSE',
+    academicYear: 'I Year',
+    studentMobile: '9876543001',
+    parentMobile: '9876543002',
+    email: 'applicant@student.demo',
+    password: 'Password123',
+  });
+  const pendingReq = await svc.submitTransportationRequest(
+    {
+      studentId: pendingUser.studentId!,
+      requestType: 'new_service',
+      requestedStopId: 'stop-4',
+      notes: 'Need seat',
+    },
+    pendingUser
+  );
+
   const currentMonth = getCurrentBillingMonth();
   const before = await svc.getAdminDashboardMetrics(currentMonth);
 
   const approved = await svc.approveTransportationRequest(
     {
-      requestId: 'req-1',
+      requestId: pendingReq.id,
       approvedStopId: 'stop-4',
       approvedMonthlyFee: 1400,
     },
@@ -146,7 +168,7 @@ test('5. Admin request approval updates student membership, stop, fee, seats & n
   );
   assert.equal(approved.status, 'approved');
 
-  const stu = await svc.getStudentById('stu-5');
+  const stu = await svc.getStudentById(pendingUser.studentId!);
   assert.equal(stu?.membershipStatus, 'active');
   assert.equal(stu?.pickupStopId, 'stop-4');
   assert.equal(stu?.monthlyFee, 1400);
@@ -154,20 +176,30 @@ test('5. Admin request approval updates student membership, stop, fee, seats & n
   const after = await svc.getAdminDashboardMetrics(currentMonth);
   assert.equal(after.occupiedSeats, before.occupiedSeats + 1);
 
-  const notifs = await svc.getNotifications('student', 'stu-5');
+  const notifs = await svc.getNotifications('student', pendingUser.studentId!);
   assert.ok(notifs.some((n) => n.type === 'request_approved'));
 });
 
 test('6. Admin request rejection requires reason & notifies student', async () => {
   const svc = makeService();
   const admin = await svc.loginAdmin('admin', 'Admin@123');
+  const divya = await svc.loginStudentByMobile('9842211002');
+  const stopReq = await svc.submitTransportationRequest(
+    {
+      studentId: divya.studentId!,
+      requestType: 'stop_change',
+      requestedStopId: 'stop-3',
+      notes: 'Change stop',
+    },
+    divya
+  );
 
   await assert.rejects(() =>
-    svc.rejectTransportationRequest({ requestId: 'req-2', rejectionReason: '  ' }, admin)
+    svc.rejectTransportationRequest({ requestId: stopReq.id, rejectionReason: '  ' }, admin)
   );
 
   const rejected = await svc.rejectTransportationRequest(
-    { requestId: 'req-2', rejectionReason: 'Stop capacity currently full' },
+    { requestId: stopReq.id, rejectionReason: 'Stop capacity currently full' },
     admin
   );
   assert.equal(rejected.status, 'rejected');
@@ -290,7 +322,7 @@ test('10. Monthly fee generation prevents duplicates and supports carry-forward'
     },
     admin
   );
-  assert.equal(gen1.created, 4);
+  assert.equal(gen1.created, 5);
   assert.equal(gen1.skipped, 0);
 
   // Stu-3 had ₹1200 unpaid in current month; carry-forward should include it
@@ -307,14 +339,14 @@ test('10. Monthly fee generation prevents duplicates and supports carry-forward'
     admin
   );
   assert.equal(gen2.created, 0);
-  assert.equal(gen2.skipped, 4);
+  assert.equal(gen2.skipped, 5);
 });
 
 test('11, 12, 13, 14, 15, 16. Full-only payments, partial payment blocked, idempotency, overpayment guard, receipt & reversal', async () => {
   const svc = makeService();
   const admin = await svc.loginAdmin('admin', 'Admin@123');
 
-  // Stu-4 has bill-curr-4 with totalPayable = 1100, paid = 0
+  // Stu-4 has bill-curr-4 with totalPayable = 1200, paid = 0
   // Overpayment blocked by default
   await assert.rejects(
     () =>
@@ -352,13 +384,13 @@ test('11, 12, 13, 14, 15, 16. Full-only payments, partial payment blocked, idemp
       err instanceof ServiceError && err.message.toLowerCase().includes('partial')
   );
 
-  // Full settlement ₹1100
+  // Full settlement ₹1200
   const full = await svc.recordManualPayment(
     {
       idempotencyKey: 'k-full-1',
       studentId: 'stu-4',
       billId: 'bill-curr-4',
-      amount: 1100,
+      amount: 1200,
       paymentMode: 'upi',
       upiReference: 'UPI99887766',
       paymentDate: '2026-12-14',
@@ -378,7 +410,7 @@ test('11, 12, 13, 14, 15, 16. Full-only payments, partial payment blocked, idemp
       idempotencyKey: 'k-full-1',
       studentId: 'stu-4',
       billId: 'bill-curr-4',
-      amount: 1100,
+      amount: 1200,
       paymentMode: 'upi',
       upiReference: 'UPI99887766',
       paymentDate: '2026-12-14',
@@ -389,13 +421,13 @@ test('11, 12, 13, 14, 15, 16. Full-only payments, partial payment blocked, idemp
   assert.equal(dupFull.payment.id, full.payment.id);
   assert.equal(dupFull.updatedBill.remainingBalance, 0);
 
-  // Reverse the ₹1100 payment — never deleted, audit log created
+  // Reverse the ₹1200 payment — never deleted, audit log created
   const rev = await svc.reversePayment(
     { paymentId: full.payment.id, reason: 'UPI txn failed settlement' },
     admin
   );
   assert.equal(rev.reversedPayment.status, 'reversed');
-  assert.equal(rev.updatedBill.remainingBalance, 1100);
+  assert.equal(rev.updatedBill.remainingBalance, 1200);
   assert.equal(rev.updatedBill.status, 'unpaid');
 
   const logs = await svc.getAuditLogs();
@@ -405,16 +437,34 @@ test('11, 12, 13, 14, 15, 16. Full-only payments, partial payment blocked, idemp
 test('17 & 18. Seat capacity enforcement and waiting-list option', async () => {
   const svc = makeService();
   const admin = await svc.loginAdmin('admin', 'Admin@123');
+  const applicant = await svc.registerStudent({
+    fullName: 'Waitlist Applicant',
+    department: 'ECE',
+    academicYear: 'I Year',
+    studentMobile: '9876543091',
+    parentMobile: '9876543092',
+    email: 'waitlist@student.demo',
+    password: 'Password123',
+  });
+  const req = await svc.submitTransportationRequest(
+    {
+      studentId: applicant.studentId!,
+      requestType: 'new_service',
+      requestedStopId: 'stop-4',
+      notes: 'Waitlist check',
+    },
+    applicant
+  );
 
-  // Set van capacity equal to current active students (4)
-  await svc.updateVanSettings({ totalCapacity: 4, waitingListEnabled: true }, admin);
+  // Set van capacity equal to current active students (5)
+  await svc.updateVanSettings({ totalCapacity: 5, waitingListEnabled: true }, admin);
 
-  // Approving stu-5 without waitlist fails
+  // Approving 6th student without waitlist fails
   await assert.rejects(
     () =>
       svc.approveTransportationRequest(
         {
-          requestId: 'req-1',
+          requestId: req.id,
           approvedStopId: 'stop-4',
           approvedMonthlyFee: 1400,
           placeOnWaitlistIfFull: false,
@@ -427,7 +477,7 @@ test('17 & 18. Seat capacity enforcement and waiting-list option', async () => {
   // Approving with waitlist puts student on waiting list
   const waitlisted = await svc.approveTransportationRequest(
     {
-      requestId: 'req-1',
+      requestId: req.id,
       approvedStopId: 'stop-4',
       approvedMonthlyFee: 1400,
       placeOnWaitlistIfFull: true,
@@ -531,6 +581,29 @@ test('20. Formatters, validators, and receipt/report HTML builders work cleanly'
     }
   );
   assert.ok(receiptHtml.includes('CVM-202612-0001'));
+
+  const busBillHtml = buildMonthlyBusBillHtml(
+    '2026-12',
+    [],
+    [],
+    {
+      id: 'v1',
+      vanName: 'Van <1>',
+      vehicleNumber: 'TN-37-CV-4512',
+      totalCapacity: 18,
+      waitingListEnabled: false,
+      defaultDueDay: 10,
+      reminderDaysBeforeDue: 3,
+      ownerName: 'Karthik',
+      ownerPhone: '9876543210',
+      ownerWhatsapp: '919876543210',
+      ownerEmail: 'owner@demo.com',
+      ownerUpiId: 'collegevan@okicici',
+      updatedAt: '2026-12-01T00:00:00Z',
+    }
+  );
+  assert.ok(busBillHtml.includes('Monthly Bus Bill'));
+  assert.ok(busBillHtml.includes('Van &lt;1&gt;'));
 });
 
 test('21. Student fee-paid confirmation requests: submit, duplicate guard, admin confirm & reject', async () => {
@@ -541,7 +614,7 @@ test('21. Student fee-paid confirmation requests: submit, duplicate guard, admin
 
   const beforeMetrics = await svc.getAdminDashboardMetrics(currentMonth);
   assert.equal(beforeMetrics.waitingFeeClaimsCount, 2);
-  assert.equal(beforeMetrics.unpaidStudentsCount, 3);
+  assert.equal(beforeMetrics.unpaidStudentsCount, 4);
 
   // Rohan submits fee-paid request for bill-curr-3 (₹1200)
   const claim = await svc.submitFeePaymentClaim(
@@ -590,7 +663,7 @@ test('21. Student fee-paid confirmation requests: submit, duplicate guard, admin
   assert.equal(rejected.status, 'rejected');
 
   const afterMetrics = await svc.getAdminDashboardMetrics(currentMonth);
-  assert.equal(afterMetrics.unpaidStudentsCount, 2);
+  assert.equal(afterMetrics.unpaidStudentsCount, 3);
   assert.equal(afterMetrics.waitingFeeClaimsCount, 1);
 });
 
@@ -633,10 +706,10 @@ test('23. Editing student stop updates fee from changed date while preserving ea
   assert.equal(updated.monthlyFee, 1400);
   assert.equal(updated.stopEffectiveDate, effectiveDate);
 
-  // Unpaid bill in effectiveMonth reflects the new stop & fee (1400 - 100 discount = 1300)
+  // Unpaid bill in effectiveMonth reflects the new stop & fee (₹1400)
   const currBills = await svc.getMonthlyBills({ billingMonth: currentMonth, studentId: 'stu-4' });
   assert.equal(currBills[0].originalFee, 1400);
-  assert.equal(currBills[0].totalPayable, 1300);
+  assert.equal(currBills[0].totalPayable, 1400);
   assert.equal(currBills[0].stopNameSnapshot, 'Saravanampatti Checkpost');
 
   // Now move stu-2 (who already paid prevMonth in full and ₹600 on currentMonth) to stop-4 (₹1400)
@@ -682,4 +755,136 @@ test('24. Student Cash payment request requires no UPI details and marks bill pa
   assert.equal(confirmed.payment.amount, 1200);
   assert.equal(confirmed.updatedBill.status, 'paid');
   assert.equal(confirmed.updatedBill.remainingBalance, 0);
+});
+
+test('25. Cross-module data consistency: Dashboard metrics match Students, Stops, Bills & Payments on add/edit/delete', async () => {
+  const svc = makeService();
+  const admin = await svc.loginAdmin('admin', 'Admin@123');
+  const currentMonth = getCurrentBillingMonth();
+
+  const initialStudents = await svc.getStudents();
+  const initialBills = await svc.getMonthlyBills({ billingMonth: currentMonth });
+  const initialMetrics = await svc.getAdminDashboardMetrics(currentMonth);
+
+  // Dashboard active & total student counts match Students list exactly (all 5 active)
+  assert.equal(initialStudents.length, 5);
+  assert.equal(initialMetrics.activeStudents, initialStudents.length);
+  assert.equal(initialMetrics.totalRegisteredStudents, initialStudents.length);
+  assert.equal(initialMetrics.occupiedSeats, 5);
+  assert.equal(initialMetrics.availableSeats, initialMetrics.totalCapacity - 5);
+  assert.equal(initialBills.length, 5);
+  assert.equal(initialMetrics.currentMonthCollection, 800);
+  assert.equal(initialMetrics.currentMonthExpected, 5600);
+  assert.equal(initialMetrics.totalOutstandingAmount, 4800);
+  assert.equal(initialMetrics.unpaidStudentsCount, 4);
+
+  // Adding a student creates current-month bill & keeps Dashboard + Students + Bills synced
+  const added = await svc.createStudent(
+    {
+      fullName: 'Synced Student',
+      department: 'CSE',
+      academicYear: 'II Year',
+      studentMobile: '9876500111',
+      parentMobile: '9876500222',
+      email: 'synced@student.demo',
+      pickupStopId: 'stop-1',
+      monthlyFee: 800,
+      joiningDate: `${currentMonth}-15`,
+      membershipStatus: 'active',
+    },
+    admin
+  );
+  const afterAddMetrics = await svc.getAdminDashboardMetrics(currentMonth);
+  const addedBills = await svc.getMonthlyBills({ billingMonth: currentMonth, studentId: added.id });
+  assert.equal(afterAddMetrics.activeStudents, 6);
+  assert.equal(afterAddMetrics.occupiedSeats, 6);
+  assert.equal(afterAddMetrics.unpaidStudentsCount, 5);
+  assert.equal(afterAddMetrics.totalOutstandingAmount, 5600);
+  assert.equal(addedBills.length, 1);
+  assert.equal(addedBills[0].remainingBalance, 800);
+
+  // Deleting that student removes uncollected bill & restores exact Dashboard counts
+  await svc.deleteStudent(added.id, admin);
+  const afterDelMetrics = await svc.getAdminDashboardMetrics(currentMonth);
+  assert.equal(afterDelMetrics.activeStudents, 5);
+  assert.equal(afterDelMetrics.unpaidStudentsCount, 4);
+  assert.equal(afterDelMetrics.totalOutstandingAmount, 4800);
+});
+
+test('26. Department short/full alias filtering & custom typed payment mode', async () => {
+  assert.equal(matchesDepartmentQuery('Computer Science', 'CSE'), true);
+  assert.equal(matchesDepartmentQuery('CSE', 'Computer Science and Engineering'), true);
+  assert.equal(matchesDepartmentQuery('Electronics & Comm.', 'ECE'), true);
+  assert.equal(matchesDepartmentQuery('ECE', 'Electronics and Communication Engineering'), true);
+  assert.equal(matchesDepartmentQuery('Civil', 'Civil'), true);
+  assert.equal(matchesDepartmentQuery('Electrical and Electronics Enginnering', 'EEE'), true);
+  assert.equal(matchesDepartmentQuery('Mechanical Engg.', 'Mech'), true);
+  assert.equal(matchesDepartmentQuery('Mech', 'Mechanical Engineering'), true);
+  assert.equal(matchesDepartmentQuery('Information Tech.', 'IT'), true);
+  assert.equal(matchesDepartmentQuery('Bachelor of Architecture', 'IT'), false);
+  assert.equal(matchesDepartmentQuery('Bio Tech', 'Bio Technology'), true);
+  assert.equal(matchesDepartmentQuery('AI & Data Science', 'AIDS'), true);
+  assert.equal(matchesDepartmentQuery('AIDS', 'Artificial Intelligence and Data Science'), true);
+  assert.equal(matchesDepartmentQuery('BioMedical', 'biomedical'), true);
+  assert.equal(matchesDepartmentQuery('MBA', 'Master of Business Administration'), true);
+  assert.equal(matchesDepartmentQuery('BARCH', 'Bachelor of Architecture'), true);
+  assert.equal(matchesDepartmentQuery('MCA', 'Master of Computer Application'), true);
+  assert.equal(matchesDepartmentQuery('Phd', 'phd'), true);
+
+  const svc = makeService();
+  const admin = await svc.loginAdmin('admin', 'Admin@123');
+  const res = await svc.recordManualPayment(
+    {
+      idempotencyKey: 'custom-mode-1',
+      studentId: 'stu-2',
+      billId: 'bill-curr-2',
+      amount: 1000,
+      paymentMode: 'PhonePe UPI',
+      paymentDate: '2026-12-21',
+      paymentTime: '11:45 PM',
+      remarks: 'Typed by owner',
+    },
+    admin
+  );
+  assert.equal(res.payment.paymentMode, 'PhonePe UPI');
+  assert.equal(formatPaymentMode(res.payment.paymentMode), 'PhonePe UPI');
+
+  await assert.rejects(
+    () =>
+      svc.recordManualPayment(
+        {
+          idempotencyKey: 'custom-mode-empty',
+          studentId: 'stu-3',
+          billId: 'bill-curr-3',
+          amount: 1200,
+          paymentMode: '   ',
+          paymentDate: '2026-12-21',
+          remarks: '',
+        },
+        admin
+      ),
+    (err: unknown) => err instanceof ServiceError
+  );
+});
+
+test('27. Delete monthly bill & delete payment restore balances and record audit logs', async () => {
+  const svc = makeService();
+  const admin = await svc.loginAdmin('admin', 'Admin@123');
+  const currentMonth = getCurrentBillingMonth();
+
+  // Delete an existing payment -> restores linked bill to unpaid and balances recalculate
+  await svc.deletePayment('pay-4', admin);
+  const billsAfterPayDel = await svc.getMonthlyBills({ billingMonth: currentMonth, studentId: 'stu-1' });
+  assert.equal(billsAfterPayDel[0].status, 'unpaid');
+  assert.equal(billsAfterPayDel[0].amountPaid, 0);
+  assert.equal(billsAfterPayDel[0].remainingBalance, 800);
+
+  // Delete an existing bill -> removes bill cleanly
+  await svc.deleteMonthlyBill('bill-curr-5', admin);
+  const billsAfterBillDel = await svc.getMonthlyBills({ billingMonth: currentMonth });
+  assert.equal(billsAfterBillDel.some((b) => b.id === 'bill-curr-5'), false);
+
+  const logs = await svc.getAuditLogs();
+  assert.ok(logs.some((l) => l.action === 'PAYMENT_DELETED'));
+  assert.ok(logs.some((l) => l.action === 'BILL_DELETED'));
 });

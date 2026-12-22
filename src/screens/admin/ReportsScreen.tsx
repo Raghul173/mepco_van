@@ -25,6 +25,7 @@ import {
   formatDateDisplay,
   formatINR,
   formatMonthLabel,
+  formatPaymentMode,
   getCurrentBillingMonth,
   getPreviousBillingMonth,
 } from '../../utils/formatters';
@@ -79,8 +80,11 @@ export function ReportsScreen() {
   }, [bills, currentMonth]);
 
   const totalOutstandingAll = useMemo(
-    () => bills.reduce((sum, b) => sum + Math.max(0, b.remainingBalance), 0),
-    [bills]
+    () =>
+      bills
+        .filter((b) => studentMap.has(b.studentId))
+        .reduce((sum, b) => sum + Math.max(0, b.remainingBalance), 0),
+    [bills, studentMap]
   );
 
   const reportData = useMemo(() => {
@@ -110,9 +114,9 @@ export function ReportsScreen() {
           headers: ['Receipt', 'Student', 'Month', 'Mode', 'Date', 'Amount'],
           rows: completed.map((p) => [
             p.receiptNumber,
-            studentMap.get(p.studentId)?.fullName ?? p.studentId,
+            studentMap.get(p.studentId)?.fullName ?? 'Former Student',
             formatMonthLabel(p.billingMonth),
-            p.paymentMode.toUpperCase(),
+            formatPaymentMode(p.paymentMode),
             formatDateDisplay(p.paymentDate),
             formatINR(p.amount),
           ]),
@@ -143,14 +147,16 @@ export function ReportsScreen() {
         };
       }
       case 'pending': {
-        const pending = mBills.filter((b) => b.remainingBalance > 0);
+        const pending = mBills.filter(
+          (b) => b.remainingBalance > 0 && studentMap.has(b.studentId)
+        );
         const sum = pending.reduce((s, b) => s + b.remainingBalance, 0);
         return {
           title: 'Pending Payment Report',
           summary: `${pending.length} pending bill(s) • Balance: ${formatINR(sum)}`,
           headers: ['Student', 'Month', 'Payable', 'Paid', 'Balance', 'Status'],
           rows: pending.map((b) => [
-            studentMap.get(b.studentId)?.fullName ?? b.studentId,
+            studentMap.get(b.studentId)?.fullName ?? 'Former Student',
             formatMonthLabel(b.billingMonth),
             formatINR(b.totalPayable),
             formatINR(b.amountPaid),
@@ -163,7 +169,7 @@ export function ReportsScreen() {
         return {
           title: 'Stop-Wise Student Report',
           summary: `${stops.length} pickup stops configured`,
-          headers: ['Stop Name', 'Pickup Time', 'Fee/Mo', 'Active / Cap'],
+          headers: ['Stop Name', 'Pickup Time', 'Fee/Mo', 'Students'],
           rows: stops.map((stop) => {
             const cnt = students.filter(
               (s) => s.pickupStopId === stop.id && s.membershipStatus === 'active'
@@ -172,7 +178,7 @@ export function ReportsScreen() {
               stop.name,
               stop.pickupTime,
               formatINR(stop.monthlyFee),
-              `${cnt} / ${stop.maxCapacity}`,
+              String(cnt),
             ];
           }),
         };

@@ -18,7 +18,7 @@ export type RequestType = 'new_service' | 'stop_change';
 
 export type BillStatus = 'paid' | 'unpaid';
 
-export type PaymentMode = 'cash' | 'upi' | 'bank_transfer' | 'other';
+export type PaymentMode = 'cash' | 'upi' | 'bank_transfer' | 'other' | (string & {});
 
 export type PaymentStatus = 'completed' | 'reversed';
 

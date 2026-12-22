@@ -204,53 +204,60 @@ export function PickupStopsScreen() {
               (s) => s.membershipStatus === 'active'
             );
             return (
-              <AppCard style={{ marginBottom: spacing.md }}>
-                <View style={styles.rowBetween}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.stopTitle, { color: colors.text }]}>
-                      Stop #{item.sequenceOrder} • {item.name}
-                    </Text>
+              <TouchableOpacity
+                activeOpacity={0.9}
+                onPress={() => setInspectStop(item)}
+                onLongPress={() => handleDelete(item)}
+                style={{ marginBottom: spacing.md }}
+              >
+                <AppCard>
+                  <View style={styles.rowBetween}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.stopTitle, { color: colors.text }]}>
+                        Stop #{item.sequenceOrder} • {item.name}
+                      </Text>
+                    </View>
+                    <StatusBadge label={`${formatINR(item.monthlyFee)}/mo`} tone="info" />
                   </View>
-                  <StatusBadge label={`${formatINR(item.monthlyFee)}/mo`} tone="info" />
-                </View>
 
-                <View style={styles.statsRow}>
-                  <View style={styles.statItem}>
-                    <Clock size={14} color={colors.accent} />
-                    <Text style={[styles.statText, { color: colors.text }]}>
-                      {item.pickupTime}
-                    </Text>
+                  <View style={styles.statsRow}>
+                    <View style={styles.statItem}>
+                      <Clock size={14} color={colors.accent} />
+                      <Text style={[styles.statText, { color: colors.text }]}>
+                        {item.pickupTime}
+                      </Text>
+                    </View>
+                    <StatusBadge label={`${assigned.length} students`} tone="info" />
                   </View>
-                  <StatusBadge label={`${assigned.length} students`} tone="success" />
-                </View>
 
-                <View style={styles.actions}>
-                  <AppButton
-                    title="Students & History"
-                    variant="outline"
-                    style={{ flex: 1, minHeight: 38 }}
-                    onPress={() => setInspectStop(item)}
-                  />
-                  <TouchableOpacity
-                    onPress={() => openEdit(item)}
-                    style={[
-                      styles.iconAction,
-                      { backgroundColor: colors.cardAlt, borderColor: colors.border },
-                    ]}
-                  >
-                    <Edit3 size={17} color={colors.secondary} />
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    onPress={() => handleDelete(item)}
-                    style={[
-                      styles.iconAction,
-                      { backgroundColor: colors.dangerBg, borderColor: colors.danger },
-                    ]}
-                  >
-                    <Trash2 size={17} color={colors.danger} />
-                  </TouchableOpacity>
-                </View>
-              </AppCard>
+                  <View style={styles.actions}>
+                    <AppButton
+                      title="Students & History"
+                      variant="outline"
+                      style={{ flex: 1, minHeight: 38 }}
+                      onPress={() => setInspectStop(item)}
+                    />
+                    <TouchableOpacity
+                      onPress={() => openEdit(item)}
+                      style={[
+                        styles.iconAction,
+                        { backgroundColor: colors.cardAlt, borderColor: colors.border },
+                      ]}
+                    >
+                      <Edit3 size={17} color={colors.secondary} />
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => handleDelete(item)}
+                      style={[
+                        styles.iconAction,
+                        { backgroundColor: colors.dangerBg, borderColor: colors.danger },
+                      ]}
+                    >
+                      <Trash2 size={17} color={colors.danger} />
+                    </TouchableOpacity>
+                  </View>
+                </AppCard>
+              </TouchableOpacity>
             );
           }}
         />

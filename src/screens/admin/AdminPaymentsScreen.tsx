@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Alert,
   FlatList,
   StyleSheet,
   Switch,
@@ -9,6 +10,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CalendarPlus, CheckCircle2, FileText, IndianRupee, Receipt, RotateCcw } from 'lucide-react-native';
+import { BusBillModal } from '../../components/BusBillModal';
 import { ReceiptModal } from '../../components/ReceiptModal';
 import {
   AppButton,
@@ -26,19 +28,19 @@ import { useApp } from '../../context/AppContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useAsyncData } from '../../hooks/useAsyncData';
 import { getDataService } from '../../services/serviceRegistry';
-import { MonthlyBill, Payment, PaymentMode } from '../../types/domain';
+import { MonthlyBill, Payment } from '../../types/domain';
 import {
   buildDueDate,
   formatDateDisplay,
   formatINR,
   formatMonthLabel,
+  formatPaymentMode,
   getCurrentBillingMonth,
   getCurrentTimeDisplay,
   getNextBillingMonth,
   getPreviousBillingMonth,
   getTodayIsoDate,
 } from '../../utils/formatters';
-import { triggerLocalDemoNotification } from '../../utils/notifications';
 import { generateId } from '../../utils/validators';
 import { radius, spacing } from '../../theme/theme';
 
@@ -52,6 +54,7 @@ export function AdminPaymentsScreen() {
   const currentMonth = useMemo(() => getCurrentBillingMonth(), []);
   const [activeTab, setActiveTab] = useState<PayTab>('bills');
   const [selectedMonth, setSelectedMonth] = useState(currentMonth);
+  const [historyMonth, setHistoryMonth] = useState<string>('all');
   const [billFilter, setBillFilter] = useState<BillFilter>('all');
 
   const { data, loading, error, setError, reload: load } = useAsyncData(async () => {
@@ -70,15 +73,19 @@ export function AdminPaymentsScreen() {
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [modalError, setModalError] = useState<string | null>(null);
 
-  // Generate Bills modal
+  // Generate Bills + Bus Bill PDF preview modal
   const [genOpen, setGenOpen] = useState(false);
   const [genMonth, setGenMonth] = useState(currentMonth);
   const [includeCarryForward, setIncludeCarryForward] = useState(false);
   const [genBusy, setGenBusy] = useState(false);
+  const [busBillOpen, setBusBillOpen] = useState(false);
+  const [busBillMonth, setBusBillMonth] = useState(currentMonth);
+  const [busBillList, setBusBillList] = useState<MonthlyBill[] | null>(null);
+  const [busBillNote, setBusBillNote] = useState<string | null>(null);
 
   // Mark as Paid modal (when clicking a pending student - full payment only)
   const [markPaidBill, setMarkPaidBill] = useState<MonthlyBill | null>(null);
-  const [payMode, setPayMode] = useState<PaymentMode>('upi');
+  const [payModeText, setPayModeText] = useState('');
   const [payUpiRef, setPayUpiRef] = useState('');
   const [payRemarks, setPayRemarks] = useState('');
   const [autoDate, setAutoDate] = useState(getTodayIsoDate());
@@ -94,6 +101,16 @@ export function AdminPaymentsScreen() {
 
   const studentMap = useMemo(() => new Map(students.map((s) => [s.id, s])), [students]);
 
+  const latestPaymentByBillId = useMemo(() => {
+    const map = new Map<string, Payment>();
+    for (const p of payments) {
+      if (p.status === 'completed' && !map.has(p.billId)) {
+        map.set(p.billId, p);
+      }
+    }
+    return map;
+  }, [payments]);
+
   const monthOptions = useMemo(() => {
     const set = new Set<string>([
       getPreviousBillingMonth(currentMonth),
@@ -108,18 +125,24 @@ export function AdminPaymentsScreen() {
 
   const filteredBills = useMemo(() => {
     return bills.filter((b) => {
+      if (!studentMap.has(b.studentId) && b.amountPaid === 0) return false;
       if (b.billingMonth !== selectedMonth) return false;
       if (billFilter === 'pending') return b.remainingBalance > 0;
       if (billFilter === 'paid') return b.remainingBalance <= 0;
       return true;
     });
-  }, [bills, selectedMonth, billFilter]);
+  }, [bills, selectedMonth, billFilter, studentMap]);
+
+  const filteredPayments = useMemo(() => {
+    if (historyMonth === 'all') return payments;
+    return payments.filter((p) => p.billingMonth === historyMonth);
+  }, [payments, historyMonth]);
 
   const openMarkAsPaidModal = (bill: MonthlyBill) => {
     if (bill.remainingBalance <= 0) return;
     const now = new Date();
     setMarkPaidBill(bill);
-    setPayMode('upi');
+    setPayModeText('');
     setPayUpiRef('');
     setPayRemarks('');
     setAutoDate(getTodayIsoDate(now));
@@ -128,8 +151,35 @@ export function AdminPaymentsScreen() {
     setModalError(null);
   };
 
+  const openPaidBillDetails = (bill: MonthlyBill, linked?: Payment) => {
+    if (linked) {
+      setReceiptPayment(linked);
+      return;
+    }
+    setReceiptPayment({
+      id: `bill-${bill.id}`,
+      receiptNumber: `BILL-${bill.billingMonth.replace('-', '')}`,
+      idempotencyKey: bill.id,
+      studentId: bill.studentId,
+      billId: bill.id,
+      billingMonth: bill.billingMonth,
+      amount: bill.amountPaid > 0 ? bill.amountPaid : bill.totalPayable,
+      paymentMode: 'Manual',
+      paymentDate: bill.updatedAt.slice(0, 10),
+      remarks: bill.notes || 'Paid in full',
+      status: 'completed',
+      recordedBy: vanSettings?.ownerName ?? 'Admin',
+      createdAt: bill.updatedAt,
+    });
+  };
+
   const handleConfirmMarkPaid = async () => {
     if (!user || !markPaidBill || payBusy) return;
+    const cleanMode = payModeText.trim();
+    if (!cleanMode) {
+      setModalError('Please enter the mode of payment (e.g. GPay, Cash, UPI, Bank Transfer).');
+      return;
+    }
     setPayBusy(true);
     setModalError(null);
     setSuccessMsg(null);
@@ -144,8 +194,8 @@ export function AdminPaymentsScreen() {
           studentId: markPaidBill.studentId,
           billId: markPaidBill.id,
           amount: markPaidBill.remainingBalance,
-          paymentMode: payMode,
-          upiReference: payMode === 'upi' || payMode === 'bank_transfer' ? payUpiRef : undefined,
+          paymentMode: cleanMode,
+          upiReference: payUpiRef.trim() || undefined,
           paymentDate: stampDate,
           paymentTime: stampTime,
           remarks: payRemarks,
@@ -156,13 +206,9 @@ export function AdminPaymentsScreen() {
       setMarkPaidBill(null);
       setReceiptPayment(res.payment);
       setSuccessMsg(
-        `Marked ${stu?.fullName ?? 'Student'} paid (${formatINR(res.payment.amount)} on ${formatDateDisplay(
-          stampDate
-        )} at ${stampTime}).`
-      );
-      await triggerLocalDemoNotification(
-        'Payment Recorded',
-        `${formatINR(res.payment.amount)} received (${res.payment.receiptNumber}).`
+        `Marked ${stu?.fullName ?? 'Student'} paid (${formatINR(res.payment.amount)} via ${formatPaymentMode(
+          res.payment.paymentMode
+        )} on ${formatDateDisplay(stampDate)} at ${stampTime}).`
       );
       notifyDataChanged();
     } catch (err) {
@@ -178,7 +224,8 @@ export function AdminPaymentsScreen() {
     setModalError(null);
     setSuccessMsg(null);
     try {
-      const res = await getDataService().generateMonthlyBills(
+      const svc = getDataService();
+      const res = await svc.generateMonthlyBills(
         {
           billingMonth: genMonth,
           dueDate: buildDueDate(genMonth, 28),
@@ -186,11 +233,15 @@ export function AdminPaymentsScreen() {
         },
         user
       );
+      const updatedMonthBills = await svc.getMonthlyBills({ billingMonth: genMonth });
+      const msg = `Generated ${res.created} bill(s) for ${formatMonthLabel(genMonth)} (${res.skipped} already existed).`;
       setGenOpen(false);
       setSelectedMonth(genMonth);
-      setSuccessMsg(
-        `Generated ${res.created} bill(s) for ${formatMonthLabel(genMonth)} (${res.skipped} already existed).`
-      );
+      setSuccessMsg(msg);
+      setBusBillMonth(genMonth);
+      setBusBillList(updatedMonthBills);
+      setBusBillNote(msg);
+      setBusBillOpen(true);
       notifyDataChanged();
     } catch (err) {
       setModalError(err instanceof Error ? err.message : 'Failed to generate bills.');
@@ -221,9 +272,66 @@ export function AdminPaymentsScreen() {
     }
   };
 
+  const handleDeleteBill = (bill: MonthlyBill) => {
+    if (!user) return;
+    const stuName = studentMap.get(bill.studentId)?.fullName ?? 'Student';
+    Alert.alert(
+      'Delete Bill Record',
+      `Delete ${formatMonthLabel(bill.billingMonth)} bill (${formatINR(bill.totalPayable)}) for ${stuName}?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await getDataService().deleteMonthlyBill(bill.id, user);
+              setSuccessMsg(`Deleted ${formatMonthLabel(bill.billingMonth)} bill for ${stuName}.`);
+              notifyDataChanged();
+            } catch (err) {
+              Alert.alert(
+                'Delete Failed',
+                err instanceof Error ? err.message : 'Unable to delete bill.'
+              );
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const handleDeletePayment = (payment: Payment) => {
+    if (!user) return;
+    const stuName = studentMap.get(payment.studentId)?.fullName ?? 'Student';
+    Alert.alert(
+      'Delete Payment Record',
+      `Delete receipt ${payment.receiptNumber} (${formatINR(payment.amount)}) for ${stuName}?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await getDataService().deletePayment(payment.id, user);
+              if (receiptPayment?.id === payment.id) setReceiptPayment(null);
+              setSuccessMsg(`Deleted payment ${payment.receiptNumber}.`);
+              notifyDataChanged();
+            } catch (err) {
+              Alert.alert(
+                'Delete Failed',
+                err instanceof Error ? err.message : 'Unable to delete payment.'
+              );
+            }
+          },
+        },
+      ]
+    );
+  };
+
   const billBadgeTone = (status: MonthlyBill['status']) => {
-    if (status === 'paid') return 'success';
-    return 'danger';
+    if (status === 'paid') return 'info';
+    return 'neutral';
   };
 
   return (
@@ -293,6 +401,18 @@ export function AdminPaymentsScreen() {
                   setGenOpen(true);
                 }}
               />
+              <AppButton
+                title="Bus Bill PDF"
+                variant="outline"
+                style={{ flex: 1 }}
+                icon={<FileText size={16} color={colors.primary} />}
+                onPress={() => {
+                  setBusBillMonth(selectedMonth);
+                  setBusBillList(null);
+                  setBusBillNote(null);
+                  setBusBillOpen(true);
+                }}
+              />
             </View>
             <FilterChips
               options={monthOptions}
@@ -332,12 +452,21 @@ export function AdminPaymentsScreen() {
             renderItem={({ item }) => {
               const stu = studentMap.get(item.studentId);
               const isPending = item.remainingBalance > 0;
+              const linkedPayment = !isPending ? latestPaymentByBillId.get(item.id) : undefined;
+              const paidDateStr = linkedPayment
+                ? formatDateDisplay(linkedPayment.paymentDate)
+                : formatDateDisplay(item.updatedAt);
               return (
                 <TouchableOpacity
-                  activeOpacity={isPending ? 0.84 : 1}
+                  activeOpacity={0.84}
                   onPress={() => {
-                    if (isPending) openMarkAsPaidModal(item);
+                    if (isPending) {
+                      openMarkAsPaidModal(item);
+                    } else {
+                      openPaidBillDetails(item, linkedPayment);
+                    }
                   }}
+                  onLongPress={() => handleDeleteBill(item)}
                   style={[
                     styles.invoiceCard,
                     { backgroundColor: colors.card, borderColor: colors.border },
@@ -349,31 +478,27 @@ export function AdminPaymentsScreen() {
                       style={[
                         styles.invoiceIconCircle,
                         {
-                          backgroundColor: isPending
-                            ? colors.dangerBg
-                            : isDark
-                            ? colors.cardAlt
-                            : '#EAF5FF',
+                          backgroundColor: isDark ? colors.cardAlt : '#E0F2FE',
                         },
                       ]}
                     >
-                      <FileText
-                        size={17}
-                        color={isPending ? colors.danger : colors.primary}
-                      />
+                      <FileText size={17} color={colors.primary} />
                     </View>
                     <View style={{ flex: 1 }}>
                       <Text style={[styles.stuName, { color: colors.text }]}>
-                        {stu?.fullName ?? item.studentId}
+                        {stu?.fullName ?? 'Former Student'}
                       </Text>
                       <Text style={[styles.meta, { color: colors.textMuted }]}>
-                        {item.stopNameSnapshot}
+                        {item.stopNameSnapshot} • {formatMonthLabel(item.billingMonth)}
+                        {!isPending && linkedPayment
+                          ? ` • ${formatPaymentMode(linkedPayment.paymentMode)}`
+                          : ''}
                       </Text>
                     </View>
                     <Text
                       style={[
                         styles.invoiceAmount,
-                        { color: isPending ? colors.danger : colors.text },
+                        { color: colors.text },
                       ]}
                     >
                       {formatINR(item.totalPayable)}
@@ -382,7 +507,7 @@ export function AdminPaymentsScreen() {
 
                   <View style={[styles.dashedLine, { borderColor: colors.border }]} />
 
-                  {/* Bottom Row: Payable/Paid/Balance + Status Badge + Mark Paid Pill */}
+                  {/* Bottom Row: Payable/Paid/Balance + Status Badge + Mark Paid / Payment Date */}
                   <View style={styles.invoiceFooter}>
                     <View style={styles.footerLeft}>
                       <StatusBadge
@@ -393,7 +518,7 @@ export function AdminPaymentsScreen() {
                         Paid {formatINR(item.amountPaid)} • Bal{' '}
                         <Text
                           style={{
-                            color: isPending ? colors.danger : colors.success,
+                            color: colors.primary,
                             fontWeight: '700',
                           }}
                         >
@@ -412,9 +537,14 @@ export function AdminPaymentsScreen() {
                         <Text style={styles.miniPillBtnText}>Mark Paid</Text>
                       </TouchableOpacity>
                     ) : (
-                      <Text style={[styles.monthText, { color: colors.textMuted }]}>
-                        {formatMonthLabel(item.billingMonth)}
-                      </Text>
+                      <View style={{ alignItems: 'flex-end' }}>
+                        <Text style={[styles.monthText, { color: colors.primary, fontWeight: '700' }]}>
+                          Paid {paidDateStr}
+                        </Text>
+                        <Text style={[styles.monthText, { color: colors.textMuted }]}>
+                          {formatMonthLabel(item.billingMonth)} • Tap for details
+                        </Text>
+                      </View>
                     )}
                   </View>
                 </TouchableOpacity>
@@ -423,55 +553,64 @@ export function AdminPaymentsScreen() {
           />
         </View>
       ) : (
-        <FlatList
-          data={payments}
-          keyExtractor={(item) => item.id}
-          contentContainerStyle={styles.list}
-          ListEmptyComponent={
-            <EmptyState
-              title="No transactions yet"
-              message="Recorded manual payments will appear here."
-              icon={<Receipt size={34} color={colors.textMuted} />}
+        <View style={{ flex: 1 }}>
+          <View style={{ paddingHorizontal: spacing.lg }}>
+            <FilterChips
+              options={[{ value: 'all', label: 'All Months' }, ...monthOptions]}
+              selected={historyMonth}
+              onSelect={setHistoryMonth}
             />
-          }
-          renderItem={({ item }) => {
-            const stu = studentMap.get(item.studentId);
-            const isCompleted = item.status === 'completed';
-            return (
-              <TouchableOpacity
-                activeOpacity={0.86}
-                onPress={() => setReceiptPayment(item)}
-                style={[
-                  styles.invoiceCard,
-                  { backgroundColor: colors.card, borderColor: colors.border },
-                ]}
-              >
-                {/* Top Row: Icon Badge + Name + Bold Amount */}
-                <View style={styles.invoiceTopRow}>
-                  <View
-                    style={[
-                      styles.invoiceIconCircle,
-                      {
-                        backgroundColor: isCompleted
-                          ? isDark
-                            ? colors.cardAlt
-                            : '#EAF5FF'
-                          : colors.dangerBg,
-                      },
-                    ]}
-                  >
-                    <Receipt
-                      size={17}
-                      color={isCompleted ? colors.secondary : colors.danger}
-                    />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.stuName, { color: colors.text }]}>
-                      {stu?.fullName ?? item.studentId}
-                    </Text>
+          </View>
+          <FlatList
+            data={filteredPayments}
+            keyExtractor={(item) => item.id}
+            contentContainerStyle={styles.list}
+            ListEmptyComponent={
+              <EmptyState
+                title="No transactions yet"
+                message="Recorded manual payments will appear here."
+                icon={<Receipt size={34} color={colors.textMuted} />}
+              />
+            }
+            renderItem={({ item }) => {
+              const stu = studentMap.get(item.studentId);
+              const isCompleted = item.status === 'completed';
+              return (
+                <TouchableOpacity
+                  activeOpacity={0.86}
+                  onPress={() => setReceiptPayment(item)}
+                  onLongPress={() => handleDeletePayment(item)}
+                  style={[
+                    styles.invoiceCard,
+                    { backgroundColor: colors.card, borderColor: colors.border },
+                  ]}
+                >
+                  {/* Top Row: Icon Badge + Name + Bold Amount */}
+                  <View style={styles.invoiceTopRow}>
+                    <View
+                      style={[
+                        styles.invoiceIconCircle,
+                        {
+                          backgroundColor: isCompleted
+                            ? isDark
+                              ? colors.cardAlt
+                              : '#EAF5FF'
+                            : colors.dangerBg,
+                        },
+                      ]}
+                    >
+                      <Receipt
+                        size={17}
+                        color={isCompleted ? colors.secondary : colors.danger}
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.stuName, { color: colors.text }]}>
+                        {stu?.fullName ?? 'Former Student'}
+                      </Text>
                     <Text style={[styles.meta, { color: colors.textMuted }]}>
                       {formatMonthLabel(item.billingMonth)} •{' '}
-                      {item.paymentMode === 'upi' ? 'GPay / UPI' : item.paymentMode.toUpperCase()}
+                      {formatPaymentMode(item.paymentMode)}
                       {item.upiReference ? ` • ${item.upiReference}` : ''}
                     </Text>
                   </View>
@@ -550,6 +689,7 @@ export function AdminPaymentsScreen() {
             );
           }}
         />
+        </View>
       )}
 
       {/* Mark Pending Student as Paid Modal (Auto Date & Time) */}
@@ -569,7 +709,7 @@ export function AdminPaymentsScreen() {
                 {studentMap.get(markPaidBill.studentId)?.department ?? ''} •{' '}
                 {formatMonthLabel(markPaidBill.billingMonth)}
               </Text>
-              <Text style={{ color: colors.danger, fontWeight: '800', fontSize: 16, marginTop: 6 }}>
+              <Text style={{ color: colors.primary, fontWeight: '800', fontSize: 16, marginTop: 6 }}>
                 Full Amount to Pay: {formatINR(markPaidBill.remainingBalance)}
               </Text>
             </AppCard>
@@ -585,48 +725,49 @@ export function AdminPaymentsScreen() {
               </Text>
             </View>
 
-            <Text style={[styles.fieldLbl, { color: colors.text }]}>Payment Mode *</Text>
+            <FormField
+              label="Mode of Payment"
+              value={payModeText}
+              onChangeText={setPayModeText}
+              placeholder="Type mode (e.g. GPay, Cash, UPI, Bank Transfer)"
+              required
+            />
+
             <View style={styles.chipsWrap}>
-              {(
-                [
-                  { k: 'upi', label: 'UPI / GPay' },
-                  { k: 'cash', label: 'Cash' },
-                  { k: 'bank_transfer', label: 'Bank Transfer' },
-                  { k: 'other', label: 'Other' },
-                ] as { k: PaymentMode; label: string }[]
-              ).map((m) => (
-                <TouchableOpacity
-                  key={m.k}
-                  onPress={() => setPayMode(m.k)}
-                  style={[
-                    styles.selectChip,
-                    {
-                      backgroundColor: payMode === m.k ? colors.primary : colors.cardAlt,
-                      borderColor: payMode === m.k ? colors.primary : colors.border,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={{
-                      color: payMode === m.k ? colors.white : colors.text,
-                      fontSize: 12,
-                      fontWeight: '700',
-                    }}
+              {['GPay / UPI', 'Cash', 'Bank Transfer', 'PhonePe'].map((suggestion) => {
+                const active = payModeText.trim().toLowerCase() === suggestion.toLowerCase();
+                return (
+                  <TouchableOpacity
+                    key={suggestion}
+                    onPress={() => setPayModeText(suggestion)}
+                    style={[
+                      styles.selectChip,
+                      {
+                        backgroundColor: active ? colors.primary : colors.cardAlt,
+                        borderColor: active ? colors.primary : colors.border,
+                      },
+                    ]}
                   >
-                    {m.label}
-                  </Text>
-                </TouchableOpacity>
-              ))}
+                    <Text
+                      style={{
+                        color: active ? colors.white : colors.text,
+                        fontSize: 12,
+                        fontWeight: '700',
+                      }}
+                    >
+                      {suggestion}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
             </View>
 
-            {payMode === 'upi' || payMode === 'bank_transfer' ? (
-              <FormField
-                label="UPI / Transaction Reference (Optional)"
-                value={payUpiRef}
-                onChangeText={setPayUpiRef}
-                placeholder="e.g. GPAY4198223109"
-              />
-            ) : null}
+            <FormField
+              label="Transaction Reference (Optional)"
+              value={payUpiRef}
+              onChangeText={setPayUpiRef}
+              placeholder="e.g. GPAY4198223109"
+            />
 
             <FormField
               label="Remarks (Optional)"
@@ -744,6 +885,20 @@ export function AdminPaymentsScreen() {
         student={receiptPayment ? studentMap.get(receiptPayment.studentId) : undefined}
         settings={vanSettings}
         onClose={() => setReceiptPayment(null)}
+      />
+
+      {/* Generated Bus Bill PDF Preview & Export Modal */}
+      <BusBillModal
+        visible={busBillOpen}
+        billingMonth={busBillMonth}
+        bills={busBillList ?? bills}
+        students={students}
+        settings={vanSettings}
+        summaryNote={busBillNote}
+        onClose={() => {
+          setBusBillOpen(false);
+          setBusBillList(null);
+        }}
       />
     </SafeAreaView>
   );
@@ -891,7 +1046,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     marginBottom: spacing.md,
   },
-  fieldLbl: { fontSize: 13, fontWeight: '600', marginBottom: 6, marginTop: 4 },
   chipsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: spacing.md },
   selectChip: {
     paddingHorizontal: 12,

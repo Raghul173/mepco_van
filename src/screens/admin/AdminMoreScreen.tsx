@@ -3,7 +3,6 @@ import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-nati
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   BarChart3,
-  Bell,
   ChevronRight,
   LogOut,
   MapPin,
@@ -21,7 +20,7 @@ import { radius, spacing } from '../../theme/theme';
 
 export function AdminMoreScreen({ navigation }: { navigation: any }) {
   const { colors, isDark, toggleTheme } = useTheme();
-  const { user, unreadNotifications, logout } = useApp();
+  const { user, logout } = useApp();
 
   const [auditOpen, setAuditOpen] = useState(false);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
@@ -58,12 +57,6 @@ export function AdminMoreScreen({ navigation }: { navigation: any }) {
             title="Owner Settings"
             subtitle="Van name, vehicle number, seat capacity & contact info"
             onPress={() => navigation.navigate('VanSettings')}
-          />
-          <MenuRow
-            icon={<Bell size={19} color={colors.warning} />}
-            title="Notifications"
-            subtitle={`${unreadNotifications} unread alerts`}
-            onPress={() => navigation.navigate('Notifications')}
           />
           <MenuRow
             icon={<ShieldAlert size={19} color={colors.info} />}

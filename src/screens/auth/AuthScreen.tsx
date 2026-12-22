@@ -12,7 +12,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Eye, EyeOff } from 'lucide-react-native';
+import { Bus, Eye, EyeOff } from 'lucide-react-native';
 import { ErrorBanner } from '../../components/ui';
 import { useApp } from '../../context/AppContext';
 import { useTheme } from '../../context/ThemeContext';
@@ -37,11 +37,14 @@ export function AuthScreen() {
     }
   };
 
-  const canvasBg = isDark ? '#0D1428' : '#FFFFFF';
-  const pillBg = isDark ? '#1E2C52' : '#EEF1F4';
-  const inputText = isDark ? '#F1F5F9' : '#111827';
-  const placeholderColor = isDark ? '#94A3B8' : '#6B7280';
-  const btnBg = isDark ? '#6D28D9' : '#111113';
+  const canvasBg = isDark ? '#0B192C' : '#FFFFFF';
+  const pillBg = isDark ? '#1B355B' : '#EDF7FF';
+  const pillBorder = isDark ? '#274C7E' : '#CBE7FF';
+  const inputText = isDark ? '#F1F5F9' : '#0F172A';
+  const placeholderColor = isDark ? '#94A3B8' : '#64748B';
+  const btnBg = isDark ? '#0EA5E9' : '#0284C7';
+  const welcomeBlue = isDark ? '#38BDF8' : '#0284C7';
+  const badgeBg = isDark ? '#1B355B' : '#E0F2FE';
 
   return (
     <View style={[styles.root, { backgroundColor: canvasBg }]}>
@@ -61,6 +64,18 @@ export function AuthScreen() {
           ]}
           keyboardShouldPersistTaps="handled"
         >
+          <View style={styles.welcomeHeader}>
+            <View style={[styles.iconBadge, { backgroundColor: badgeBg }]}>
+              <Bus size={28} color={welcomeBlue} />
+            </View>
+            <Text style={[styles.welcomeTitle, { color: welcomeBlue }]}>
+              Welcome back
+            </Text>
+            <Text style={[styles.welcomeSub, { color: placeholderColor }]}>
+              Sign in to continue
+            </Text>
+          </View>
+
           <View style={styles.formWrap}>
             {error ? (
               <View style={{ marginBottom: spacing.md }}>
@@ -69,7 +84,12 @@ export function AuthScreen() {
             ) : null}
 
             {/* Row 1: Full-Pill Username Input */}
-            <View style={[styles.pillField, { backgroundColor: pillBg }]}>
+            <View
+              style={[
+                styles.pillField,
+                { backgroundColor: pillBg, borderWidth: 1, borderColor: pillBorder },
+              ]}
+            >
               <TextInput
                 value={username}
                 onChangeText={setUsername}
@@ -84,7 +104,12 @@ export function AuthScreen() {
 
             {/* Row 2: Segmented Pill Password + Eye Toggle */}
             <View style={styles.splitRow}>
-              <View style={[styles.splitLeft, { backgroundColor: pillBg }]}>
+              <View
+                style={[
+                  styles.splitLeft,
+                  { backgroundColor: pillBg, borderWidth: 1, borderColor: pillBorder },
+                ]}
+              >
                 <TextInput
                   value={password}
                   onChangeText={setPassword}
@@ -101,7 +126,10 @@ export function AuthScreen() {
               <TouchableOpacity
                 activeOpacity={0.75}
                 onPress={() => setShowPassword((prev) => !prev)}
-                style={[styles.splitRightCap, { backgroundColor: pillBg }]}
+                style={[
+                  styles.splitRightCap,
+                  { backgroundColor: pillBg, borderWidth: 1, borderColor: pillBorder },
+                ]}
               >
                 {showPassword ? (
                   <EyeOff size={19} color={placeholderColor} />
@@ -146,6 +174,28 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     justifyContent: 'center',
     paddingHorizontal: 24,
+  },
+  welcomeHeader: {
+    alignItems: 'center',
+    marginBottom: 32,
+  },
+  iconBadge: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 16,
+  },
+  welcomeTitle: {
+    fontSize: 30,
+    fontWeight: '800',
+    letterSpacing: -0.4,
+  },
+  welcomeSub: {
+    fontSize: 14,
+    fontWeight: '500',
+    marginTop: 6,
   },
   formWrap: {
     gap: 14,

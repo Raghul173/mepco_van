@@ -20,7 +20,6 @@ import { PickupStopsScreen } from '../screens/admin/PickupStopsScreen';
 import { ReportsScreen } from '../screens/admin/ReportsScreen';
 import { VanSettingsScreen } from '../screens/admin/VanSettingsScreen';
 import { AuthScreen } from '../screens/auth/AuthScreen';
-import { NotificationsScreen } from '../screens/shared/NotificationsScreen';
 
 const AdminTab = createBottomTabNavigator();
 const AdminMoreStack = createNativeStackNavigator();
@@ -54,11 +53,6 @@ function AdminMoreNavigator() {
         name="VanSettings"
         component={VanSettingsScreen}
         options={{ title: 'Owner Settings' }}
-      />
-      <AdminMoreStack.Screen
-        name="Notifications"
-        component={NotificationsScreen}
-        options={{ title: 'Admin Notifications' }}
       />
     </AdminMoreStack.Navigator>
   );

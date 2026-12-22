@@ -89,3 +89,13 @@ export function sanitizeCsvCell(value: string | number | null | undefined): stri
   const escaped = raw.replace(/"/g, '""');
   return `"${escaped}"`;
 }
+
+export function formatPaymentMode(mode: string): string {
+  const trimmed = mode.trim();
+  const lower = trimmed.toLowerCase();
+  if (lower === 'upi') return 'GPay / UPI';
+  if (lower === 'cash') return 'Cash';
+  if (lower === 'bank_transfer') return 'Bank Transfer';
+  if (lower === 'other') return 'Other';
+  return trimmed || '-';
+}

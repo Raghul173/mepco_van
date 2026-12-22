@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
-  Linking,
   StyleSheet,
   Text,
   TextInput,
@@ -15,9 +14,6 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
-  Eye,
-  Pencil,
-  Phone,
   Plus,
   Trash2,
   UserPlus,
@@ -41,8 +37,10 @@ import {
   formatDateDisplay,
   formatINR,
   formatMonthLabel,
+  formatPaymentMode,
   getTodayIsoDate,
 } from '../../utils/formatters';
+import { DEPARTMENT_OPTIONS, matchesDepartmentQuery } from '../../utils/departments';
 import { radius, spacing } from '../../theme/theme';
 
 export function AdminStudentsScreen() {
@@ -80,6 +78,7 @@ export function AdminStudentsScreen() {
   const [parentMobile, setParentMobile] = useState('');
   const [email, setEmail] = useState('');
   const [pickupStopId, setPickupStopId] = useState<string | null>(null);
+  const [deptDropdownOpen, setDeptDropdownOpen] = useState(false);
   const [stopDropdownOpen, setStopDropdownOpen] = useState(false);
   const [yearDropdownOpen, setYearDropdownOpen] = useState(false);
   const [monthlyFee, setMonthlyFee] = useState('0');
@@ -111,7 +110,7 @@ export function AdminStudentsScreen() {
       if (!q) return true;
       return (
         s.fullName.toLowerCase().includes(q) ||
-        s.department.toLowerCase().includes(q) ||
+        matchesDepartmentQuery(s.department, q) ||
         s.email.toLowerCase().includes(q) ||
         s.studentMobile.includes(q)
       );
@@ -129,6 +128,7 @@ export function AdminStudentsScreen() {
     setEmail('');
     const firstStop = stops[0];
     setPickupStopId(firstStop ? firstStop.id : null);
+    setDeptDropdownOpen(false);
     setStopDropdownOpen(false);
     setYearDropdownOpen(false);
     setMonthlyFee(firstStop ? String(firstStop.monthlyFee) : '0');
@@ -147,6 +147,7 @@ export function AdminStudentsScreen() {
     setParentMobile(stu.parentMobile);
     setEmail(stu.email);
     setPickupStopId(stu.pickupStopId);
+    setDeptDropdownOpen(false);
     setStopDropdownOpen(false);
     setYearDropdownOpen(false);
     setMonthlyFee(String(stu.monthlyFee));
@@ -261,15 +262,6 @@ export function AdminStudentsScreen() {
     { value: 'unassigned', label: 'Unassigned' },
   ];
 
-  const handleCallStudent = async (stu: Student) => {
-    const cleanPhone = stu.studentMobile.replace(/[^\d+]/g, '');
-    try {
-      await Linking.openURL(`tel:${cleanPhone}`);
-    } catch {
-      Alert.alert('Student Mobile', `${stu.fullName}: ${stu.studentMobile}`);
-    }
-  };
-
   return (
     <SafeAreaView
       edges={['top', 'left', 'right']}
@@ -310,7 +302,9 @@ export function AdminStudentsScreen() {
       ) : (
         <FlatList
           data={filtered}
+          numColumns={2}
           keyExtractor={(item) => item.id}
+          columnWrapperStyle={styles.gridRow}
           contentContainerStyle={styles.list}
           ListEmptyComponent={
             <EmptyState
@@ -323,12 +317,14 @@ export function AdminStudentsScreen() {
           }
           renderItem={({ item }) => {
             const stop = item.pickupStopId ? stopMap.get(item.pickupStopId) : undefined;
-            const due = outstandingByStudent.get(item.id) ?? 0;
             const initials = getInitials(item.fullName);
             return (
               <TouchableOpacity
-                activeOpacity={0.88}
+                activeOpacity={0.86}
                 onPress={() => setSelectedStudent(item)}
+                onLongPress={() => {
+                  if (isAdmin) handleDeleteStudent(item);
+                }}
                 style={[
                   styles.profileCard,
                   {
@@ -337,44 +333,32 @@ export function AdminStudentsScreen() {
                   },
                 ]}
               >
-                {/* Soft Sky-Blue Banner */}
+                {/* Compact Sky-Blue Banner */}
                 <View
                   style={[
                     styles.cardBanner,
-                    { backgroundColor: isDark ? '#1E3A6D' : '#CBE7FF' },
+                    { backgroundColor: isDark ? '#1B355B' : '#CBE7FF' },
                   ]}
                 >
                   <View style={styles.cloudBlobOne} />
                   <View style={styles.cloudBlobTwo} />
-                  {isAdmin ? (
-                    <TouchableOpacity
-                      onPress={() => openEditModal(item)}
-                      hitSlop={8}
-                      style={[
-                        styles.bannerActionBtn,
-                        { backgroundColor: colors.card },
-                      ]}
-                    >
-                      <Pencil size={14} color={colors.primary} />
-                    </TouchableOpacity>
-                  ) : null}
                 </View>
 
-                {/* Overlapping Initials Avatar with Purple / Red Ring */}
+                {/* Overlapping Initials Avatar (Sky Blue Ring) */}
                 <View style={styles.avatarWrap}>
                   <View
                     style={[
                       styles.avatarOuter,
                       {
                         backgroundColor: colors.card,
-                        borderColor: due > 0 ? colors.danger : colors.primary,
+                        borderColor: colors.secondary,
                       },
                     ]}
                   >
                     <View
                       style={[
                         styles.avatarInner,
-                        { backgroundColor: isDark ? colors.cardAlt : '#EAF5FF' },
+                        { backgroundColor: isDark ? colors.cardAlt : '#E0F2FE' },
                       ]}
                     >
                       <Text style={[styles.avatarInitials, { color: colors.primary }]}>
@@ -384,94 +368,39 @@ export function AdminStudentsScreen() {
                   </View>
                 </View>
 
-                {/* Centered Student Name & Academic Subtitle */}
-                <Text style={[styles.cardName, { color: colors.text }]}>
+                {/* Compact Student Name & Academic Subtitle */}
+                <Text
+                  style={[styles.cardName, { color: colors.text }]}
+                  numberOfLines={1}
+                >
                   {item.fullName}
                 </Text>
-                <Text style={[styles.cardBio, { color: colors.textMuted }]}>
+                <Text
+                  style={[styles.cardBio, { color: colors.textMuted }]}
+                  numberOfLines={1}
+                >
                   {item.department} • {item.academicYear}
                 </Text>
 
-                {/* 3-Column Metric Pill Strip */}
+                {/* Compact Pickup Stop & Fee Pill */}
                 <View
                   style={[
-                    styles.statsPill,
+                    styles.compactPill,
                     {
-                      backgroundColor: isDark ? colors.cardAlt : '#F2F8FF',
+                      backgroundColor: isDark ? colors.cardAlt : '#F0F9FF',
                       borderColor: colors.border,
                     },
                   ]}
                 >
-                  <View style={styles.statCol}>
-                    <Text
-                      style={[styles.statVal, { color: colors.text }]}
-                      numberOfLines={1}
-                    >
-                      {stop?.name ?? 'Unassigned'}
-                    </Text>
-                    <Text style={[styles.statLbl, { color: colors.textMuted }]}>
-                      Pickup Stop
-                    </Text>
-                  </View>
-                  <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
-                  <View style={styles.statCol}>
-                    <Text style={[styles.statVal, { color: colors.primary }]}>
-                      {formatINR(item.monthlyFee)}
-                    </Text>
-                    <Text style={[styles.statLbl, { color: colors.textMuted }]}>
-                      Monthly Fee
-                    </Text>
-                  </View>
-                  <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
-                  <View style={styles.statCol}>
-                    <Text
-                      style={[
-                        styles.statVal,
-                        { color: due > 0 ? colors.danger : colors.success },
-                      ]}
-                    >
-                      {formatINR(due)}
-                    </Text>
-                    <Text style={[styles.statLbl, { color: colors.textMuted }]}>
-                      Balance
-                    </Text>
-                  </View>
-                </View>
-
-                {/* Bottom Action Icons Row */}
-                <View style={styles.cardIconsRow}>
-                  <TouchableOpacity
-                    onPress={() => void handleCallStudent(item)}
-                    hitSlop={10}
-                    style={[
-                      styles.iconActionBtn,
-                      { backgroundColor: isDark ? colors.cardAlt : '#EAF5FF' },
-                    ]}
+                  <Text
+                    style={[styles.compactStop, { color: colors.text }]}
+                    numberOfLines={1}
                   >
-                    <Phone size={16} color={colors.secondary} />
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    onPress={() => setSelectedStudent(item)}
-                    hitSlop={10}
-                    style={[
-                      styles.iconActionBtn,
-                      { backgroundColor: isDark ? colors.cardAlt : '#F3E8FF' },
-                    ]}
-                  >
-                    <Eye size={16} color={colors.primary} />
-                  </TouchableOpacity>
-                  {isAdmin ? (
-                    <TouchableOpacity
-                      onPress={() => handleDeleteStudent(item)}
-                      hitSlop={10}
-                      style={[
-                        styles.iconActionBtn,
-                        { backgroundColor: colors.dangerBg },
-                      ]}
-                    >
-                      <Trash2 size={16} color={colors.danger} />
-                    </TouchableOpacity>
-                  ) : null}
+                    {stop?.name ?? 'Unassigned'}
+                  </Text>
+                  <Text style={[styles.compactFee, { color: colors.primary }]}>
+                    {formatINR(item.monthlyFee)}/mo
+                  </Text>
                 </View>
               </TouchableOpacity>
             );
@@ -479,59 +408,57 @@ export function AdminStudentsScreen() {
         />
       )}
 
-      {/* Student Profile Detail Modal */}
+      {/* Enlarged Student Profile Detail Modal */}
       <AppModal
         visible={!!selectedStudent}
-        title="Student Details"
+        title="Student Profile"
         onClose={() => setSelectedStudent(null)}
       >
         {selectedStudent ? (
           <View>
             <View
               style={[
-                styles.cardBanner,
-                { backgroundColor: isDark ? '#1E3A6D' : '#CBE7FF' },
+                styles.modalBanner,
+                { backgroundColor: isDark ? '#1B355B' : '#CBE7FF' },
               ]}
             >
               <View style={styles.cloudBlobOne} />
               <View style={styles.cloudBlobTwo} />
             </View>
-            <View style={styles.avatarWrap}>
+            <View style={styles.modalAvatarWrap}>
               <View
                 style={[
-                  styles.avatarOuter,
+                  styles.modalAvatarOuter,
                   {
                     backgroundColor: colors.card,
-                    borderColor:
-                      (outstandingByStudent.get(selectedStudent.id) ?? 0) > 0
-                        ? colors.danger
-                        : colors.primary,
+                    borderColor: colors.secondary,
                   },
                 ]}
               >
                 <View
                   style={[
-                    styles.avatarInner,
-                    { backgroundColor: isDark ? colors.cardAlt : '#EAF5FF' },
+                    styles.modalAvatarInner,
+                    { backgroundColor: isDark ? colors.cardAlt : '#E0F2FE' },
                   ]}
                 >
-                  <Text style={[styles.avatarInitials, { color: colors.primary }]}>
+                  <Text style={[styles.modalAvatarInitials, { color: colors.primary }]}>
                     {getInitials(selectedStudent.fullName)}
                   </Text>
                 </View>
               </View>
             </View>
 
-            <Text style={[styles.cardName, { color: colors.text }]}>
-              {selectedStudent.fullName}
-            </Text>
-            <Text style={[styles.cardBio, { color: colors.textMuted, marginBottom: spacing.md }]}>
-              {selectedStudent.department} • {selectedStudent.academicYear}
-            </Text>
-
-            <DetailLine label="Email" value={selectedStudent.email} />
-            <DetailLine label="Student Mobile" value={selectedStudent.studentMobile} />
-            <DetailLine label="Parent Mobile" value={selectedStudent.parentMobile} />
+            <DetailLine label="Student Name" value={selectedStudent.fullName} />
+            <DetailLine label="Department" value={selectedStudent.department} />
+            <DetailLine label="Year" value={selectedStudent.academicYear} />
+            <DetailLine
+              label="Student Mobile Number"
+              value={selectedStudent.studentMobile}
+            />
+            <DetailLine
+              label="Parent Mobile Number"
+              value={selectedStudent.parentMobile}
+            />
             <DetailLine
               label="Pickup Stop"
               value={
@@ -550,12 +477,6 @@ export function AdminStudentsScreen() {
               label="Joining Date"
               value={formatDateDisplay(selectedStudent.joiningDate)}
             />
-            {selectedStudent.stopEffectiveDate ? (
-              <DetailLine
-                label="Stop Changed Date"
-                value={formatDateDisplay(selectedStudent.stopEffectiveDate)}
-              />
-            ) : null}
             <DetailLine
               label="Total Outstanding"
               value={formatINR(outstandingByStudent.get(selectedStudent.id) ?? 0)}
@@ -565,7 +486,7 @@ export function AdminStudentsScreen() {
               <View style={{ flexDirection: 'row', gap: 10, marginTop: spacing.lg }}>
                 <AppButton
                   title="Edit / Change Stop"
-                  variant="secondary"
+                  variant="primary"
                   style={{ flex: 1 }}
                   onPress={() => openEditModal(selectedStudent)}
                 />
@@ -596,7 +517,7 @@ export function AdminStudentsScreen() {
                   >
                     <View>
                       <Text style={{ color: colors.text, fontWeight: '600', fontSize: 13 }}>
-                        {formatMonthLabel(p.billingMonth)} • {p.paymentMode.toUpperCase()}
+                        {formatMonthLabel(p.billingMonth)} • {formatPaymentMode(p.paymentMode)}
                       </Text>
                       <Text style={{ color: colors.textMuted, fontSize: 11 }}>
                         {p.receiptNumber} • {formatDateDisplay(p.paymentDate)}
@@ -604,7 +525,7 @@ export function AdminStudentsScreen() {
                     </View>
                     <Text
                       style={{
-                        color: p.status === 'reversed' ? colors.danger : colors.success,
+                        color: p.status === 'reversed' ? colors.danger : colors.primary,
                         fontWeight: '700',
                       }}
                     >
@@ -629,14 +550,14 @@ export function AdminStudentsScreen() {
           <View
             style={[
               styles.pillInputBox,
-              { backgroundColor: isDark ? colors.cardAlt : '#EEF1F4' },
+              { backgroundColor: isDark ? colors.cardAlt : '#EDF7FF' },
             ]}
           >
             <TextInput
               value={fullName}
               onChangeText={setFullName}
               placeholder="Full Name *"
-              placeholderTextColor={isDark ? '#94A3B8' : '#6B7280'}
+              placeholderTextColor={isDark ? '#94A3B8' : '#64748B'}
               style={[styles.pillInputText, { color: colors.text }]}
             />
           </View>
@@ -646,26 +567,47 @@ export function AdminStudentsScreen() {
             <View
               style={[
                 styles.splitPillLeft,
-                { backgroundColor: isDark ? colors.cardAlt : '#EEF1F4' },
+                {
+                  backgroundColor: isDark ? colors.cardAlt : '#EDF7FF',
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 6,
+                },
               ]}
             >
               <TextInput
                 value={department}
                 onChangeText={setDepartment}
-                placeholder="Department *"
-                placeholderTextColor={isDark ? '#94A3B8' : '#6B7280'}
-                style={[styles.pillInputText, { color: colors.text }]}
+                placeholder="Dept (e.g. CSE) *"
+                placeholderTextColor={isDark ? '#94A3B8' : '#64748B'}
+                style={[styles.pillInputText, { color: colors.text, flex: 1 }]}
               />
+              <TouchableOpacity
+                hitSlop={8}
+                onPress={() => {
+                  setDeptDropdownOpen((o) => !o);
+                  setYearDropdownOpen(false);
+                  setStopDropdownOpen(false);
+                }}
+              >
+                {deptDropdownOpen ? (
+                  <ChevronUp size={16} color={colors.textMuted} />
+                ) : (
+                  <ChevronDown size={16} color={colors.textMuted} />
+                )}
+              </TouchableOpacity>
             </View>
             <TouchableOpacity
               activeOpacity={0.8}
               onPress={() => {
                 setYearDropdownOpen((o) => !o);
+                setDeptDropdownOpen(false);
                 setStopDropdownOpen(false);
               }}
               style={[
                 styles.splitPillRight,
-                { backgroundColor: isDark ? colors.cardAlt : '#EEF1F4' },
+                { backgroundColor: isDark ? colors.cardAlt : '#EDF7FF' },
               ]}
             >
               <Text
@@ -681,6 +623,51 @@ export function AdminStudentsScreen() {
               )}
             </TouchableOpacity>
           </View>
+
+          {deptDropdownOpen ? (
+            <View
+              style={[
+                styles.dropdownMenu,
+                { backgroundColor: colors.card, borderColor: colors.border },
+              ]}
+            >
+              {DEPARTMENT_OPTIONS.map((opt, idx) => (
+                <TouchableOpacity
+                  key={opt.short}
+                  onPress={() => {
+                    setDepartment(opt.short);
+                    setDeptDropdownOpen(false);
+                  }}
+                  style={[
+                    styles.dropdownItem,
+                    {
+                      borderBottomColor: colors.border,
+                      borderBottomWidth: idx === DEPARTMENT_OPTIONS.length - 1 ? 0 : 1,
+                    },
+                  ]}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text
+                      style={{
+                        color:
+                          department.toLowerCase() === opt.short.toLowerCase()
+                            ? colors.primary
+                            : colors.text,
+                        fontSize: 13,
+                        fontWeight: '700',
+                      }}
+                    >
+                      {opt.short}
+                    </Text>
+                    <Text style={{ color: colors.textMuted, fontSize: 11 }}>{opt.full}</Text>
+                  </View>
+                  {department.toLowerCase() === opt.short.toLowerCase() ? (
+                    <Check size={16} color={colors.primary} />
+                  ) : null}
+                </TouchableOpacity>
+              ))}
+            </View>
+          ) : null}
 
           {yearDropdownOpen ? (
             <View
@@ -724,14 +711,14 @@ export function AdminStudentsScreen() {
             <View
               style={[
                 styles.splitPillLeft,
-                { backgroundColor: isDark ? colors.cardAlt : '#EEF1F4' },
+                { backgroundColor: isDark ? colors.cardAlt : '#EDF7FF' },
               ]}
             >
               <TextInput
                 value={studentMobile}
                 onChangeText={setStudentMobile}
                 placeholder="Student Mobile *"
-                placeholderTextColor={isDark ? '#94A3B8' : '#6B7280'}
+                placeholderTextColor={isDark ? '#94A3B8' : '#64748B'}
                 keyboardType="phone-pad"
                 maxLength={10}
                 style={[styles.pillInputText, { color: colors.text }]}
@@ -740,14 +727,14 @@ export function AdminStudentsScreen() {
             <View
               style={[
                 styles.splitPillRight,
-                { backgroundColor: isDark ? colors.cardAlt : '#EEF1F4' },
+                { backgroundColor: isDark ? colors.cardAlt : '#EDF7FF' },
               ]}
             >
               <TextInput
                 value={parentMobile}
                 onChangeText={setParentMobile}
                 placeholder="Parent Mobile *"
-                placeholderTextColor={isDark ? '#94A3B8' : '#6B7280'}
+                placeholderTextColor={isDark ? '#94A3B8' : '#64748B'}
                 keyboardType="phone-pad"
                 maxLength={10}
                 style={[styles.pillInputText, { color: colors.text, flex: 1 }]}
@@ -759,14 +746,14 @@ export function AdminStudentsScreen() {
           <View
             style={[
               styles.pillInputBox,
-              { backgroundColor: isDark ? colors.cardAlt : '#EEF1F4' },
+              { backgroundColor: isDark ? colors.cardAlt : '#EDF7FF' },
             ]}
           >
             <TextInput
               value={email}
               onChangeText={setEmail}
               placeholder="Email *"
-              placeholderTextColor={isDark ? '#94A3B8' : '#6B7280'}
+              placeholderTextColor={isDark ? '#94A3B8' : '#64748B'}
               keyboardType="email-address"
               autoCapitalize="none"
               style={[styles.pillInputText, { color: colors.text }]}
@@ -778,6 +765,7 @@ export function AdminStudentsScreen() {
             activeOpacity={0.85}
             onPress={() => {
               setStopDropdownOpen((o) => !o);
+              setDeptDropdownOpen(false);
               setYearDropdownOpen(false);
             }}
             style={styles.splitPillRow}
@@ -785,13 +773,13 @@ export function AdminStudentsScreen() {
             <View
               style={[
                 styles.splitStopLeft,
-                { backgroundColor: isDark ? colors.cardAlt : '#EEF1F4' },
+                { backgroundColor: isDark ? colors.cardAlt : '#EDF7FF' },
               ]}
             >
               <Text
                 style={[
                   styles.pillInputText,
-                  { color: pickupStopId ? colors.text : isDark ? '#94A3B8' : '#6B7280' },
+                  { color: pickupStopId ? colors.text : isDark ? '#94A3B8' : '#64748B' },
                 ]}
                 numberOfLines={1}
               >
@@ -803,7 +791,7 @@ export function AdminStudentsScreen() {
             <View
               style={[
                 styles.splitCapRight,
-                { backgroundColor: isDark ? colors.cardAlt : '#EEF1F4' },
+                { backgroundColor: isDark ? colors.cardAlt : '#EDF7FF' },
               ]}
             >
               {stopDropdownOpen ? (
@@ -873,14 +861,14 @@ export function AdminStudentsScreen() {
             <View
               style={[
                 styles.splitPillLeft,
-                { backgroundColor: isDark ? colors.cardAlt : '#EEF1F4' },
+                { backgroundColor: isDark ? colors.cardAlt : '#EDF7FF' },
               ]}
             >
               <TextInput
                 value={monthlyFee}
                 onChangeText={setMonthlyFee}
                 placeholder="Fee (₹)"
-                placeholderTextColor={isDark ? '#94A3B8' : '#6B7280'}
+                placeholderTextColor={isDark ? '#94A3B8' : '#64748B'}
                 keyboardType="numeric"
                 style={[styles.pillInputText, { color: colors.text }]}
               />
@@ -888,14 +876,14 @@ export function AdminStudentsScreen() {
             <View
               style={[
                 styles.splitPillRight,
-                { backgroundColor: isDark ? colors.cardAlt : '#EEF1F4' },
+                { backgroundColor: isDark ? colors.cardAlt : '#EDF7FF' },
               ]}
             >
               <TextInput
                 value={joiningDate}
                 onChangeText={setJoiningDate}
                 placeholder="Joining Date"
-                placeholderTextColor={isDark ? '#94A3B8' : '#6B7280'}
+                placeholderTextColor={isDark ? '#94A3B8' : '#64748B'}
                 style={[styles.pillInputText, { color: colors.text, flex: 1 }]}
               />
             </View>
@@ -929,7 +917,7 @@ export function AdminStudentsScreen() {
                   value={stopEffectiveDate}
                   onChangeText={setStopEffectiveDate}
                   placeholder="Changed Date (YYYY-MM-DD) *"
-                  placeholderTextColor={isDark ? '#94A3B8' : '#6B7280'}
+                  placeholderTextColor={isDark ? '#94A3B8' : '#64748B'}
                   style={[styles.pillInputText, { color: colors.text }]}
                 />
               </View>
@@ -942,7 +930,7 @@ export function AdminStudentsScreen() {
             onPress={() => void handleSaveStudent()}
             style={[
               styles.pillSubmitBtn,
-              { backgroundColor: isDark ? colors.primary : '#111113' },
+              { backgroundColor: colors.primary },
               formBusy && { opacity: 0.7 },
             ]}
           >
@@ -997,18 +985,28 @@ const styles = StyleSheet.create({
   },
   addBtnText: { color: '#fff', fontSize: 13, fontWeight: '700' },
   list: { padding: spacing.lg, paddingBottom: 112 },
+  gridRow: {
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
   profileCard: {
-    borderRadius: 26,
+    width: '48.5%',
+    borderRadius: 20,
     borderWidth: 1,
-    padding: 12,
-    marginBottom: spacing.lg,
+    padding: 8,
     shadowColor: '#0EA5E9',
     shadowOpacity: 0.1,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 3,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 2,
   },
   cardBanner: {
+    height: 44,
+    borderRadius: 14,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  modalBanner: {
     height: 76,
     borderRadius: 18,
     overflow: 'hidden',
@@ -1016,43 +1014,53 @@ const styles = StyleSheet.create({
   },
   cloudBlobOne: {
     position: 'absolute',
-    width: 110,
-    height: 110,
-    borderRadius: 55,
-    backgroundColor: 'rgba(255, 255, 255, 0.45)',
-    top: -30,
-    left: '26%',
-  },
-  cloudBlobTwo: {
-    position: 'absolute',
     width: 90,
     height: 90,
     borderRadius: 45,
-    backgroundColor: 'rgba(255, 255, 255, 0.35)',
-    bottom: -35,
-    right: '18%',
+    backgroundColor: 'rgba(255, 255, 255, 0.5)',
+    top: -28,
+    left: '24%',
   },
-  bannerActionBtn: {
+  cloudBlobTwo: {
     position: 'absolute',
-    top: 10,
-    right: 10,
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#0F172A',
-    shadowOpacity: 0.1,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 2,
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: 'rgba(255, 255, 255, 0.38)',
+    bottom: -30,
+    right: '16%',
   },
   avatarWrap: {
     alignItems: 'center',
-    marginTop: -34,
-    marginBottom: 8,
+    marginTop: -24,
+    marginBottom: 6,
   },
   avatarOuter: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    borderWidth: 2.5,
+    padding: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarInner: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 21,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarInitials: {
+    fontSize: 15,
+    fontWeight: '900',
+  },
+  modalAvatarWrap: {
+    alignItems: 'center',
+    marginTop: -34,
+    marginBottom: 14,
+  },
+  modalAvatarOuter: {
     width: 72,
     height: 72,
     borderRadius: 36,
@@ -1061,70 +1069,47 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarInner: {
+  modalAvatarInner: {
     width: '100%',
     height: '100%',
     borderRadius: 32,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarInitials: {
+  modalAvatarInitials: {
     fontSize: 22,
     fontWeight: '900',
   },
   cardName: {
-    fontSize: 18,
-    fontWeight: '800',
-    textAlign: 'center',
-  },
-  cardBio: {
-    fontSize: 12,
-    fontWeight: '500',
-    textAlign: 'center',
-    marginTop: 3,
-  },
-  statsPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: 18,
-    borderWidth: 1,
-    paddingVertical: 12,
-    paddingHorizontal: 8,
-    marginTop: 14,
-  },
-  statCol: {
-    flex: 1,
-    alignItems: 'center',
-    paddingHorizontal: 4,
-  },
-  statVal: {
     fontSize: 14,
     fontWeight: '800',
     textAlign: 'center',
+    paddingHorizontal: 4,
   },
-  statLbl: {
-    fontSize: 10,
-    fontWeight: '600',
+  cardBio: {
+    fontSize: 11,
+    fontWeight: '500',
+    textAlign: 'center',
     marginTop: 2,
+    paddingHorizontal: 4,
   },
-  statDivider: {
-    width: 1,
-    height: 26,
-  },
-  cardIconsRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
+  compactPill: {
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingVertical: 7,
+    paddingHorizontal: 8,
+    marginTop: 8,
     alignItems: 'center',
-    gap: 18,
-    marginTop: 12,
-    paddingBottom: 2,
   },
-  iconActionBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    alignItems: 'center',
-    justifyContent: 'center',
+  compactStop: {
+    fontSize: 11,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  compactFee: {
+    fontSize: 12,
+    fontWeight: '800',
+    marginTop: 2,
   },
   detailLine: {
     flexDirection: 'row',

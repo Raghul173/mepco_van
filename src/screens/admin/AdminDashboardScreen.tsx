@@ -11,7 +11,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   Armchair,
   ArrowUpRight,
-  Bell,
   Bus,
   CreditCard,
   IndianRupee,
@@ -33,7 +32,7 @@ import { radius, spacing } from '../../theme/theme';
 
 export function AdminDashboardScreen({ navigation }: { navigation: any }) {
   const { colors, isDark } = useTheme();
-  const { vanSettings, unreadNotifications, refreshVersion } = useApp();
+  const { vanSettings, refreshVersion } = useApp();
 
   const currentMonth = useMemo(() => getCurrentBillingMonth(), []);
   const {
@@ -49,7 +48,7 @@ export function AdminDashboardScreen({ navigation }: { navigation: any }) {
 
   const feeRatio = useMemo(() => {
     if (!metrics) return 0;
-    const total = metrics.currentMonthCollection + metrics.totalOutstandingAmount;
+    const total = metrics.currentMonthExpected;
     if (total <= 0) return 100;
     return Math.min(100, Math.round((metrics.currentMonthCollection / total) * 100));
   }, [metrics]);
@@ -85,23 +84,6 @@ export function AdminDashboardScreen({ navigation }: { navigation: any }) {
               </Text>
             </View>
           </View>
-
-          <TouchableOpacity
-            onPress={() => navigation.navigate('More', { screen: 'Notifications' })}
-            style={[
-              styles.bellBtn,
-              { backgroundColor: colors.card, borderColor: colors.border },
-            ]}
-          >
-            <Bell size={20} color={colors.text} />
-            {unreadNotifications > 0 ? (
-              <View style={[styles.bellBadge, { backgroundColor: colors.danger }]}>
-                <Text style={styles.bellBadgeText}>
-                  {unreadNotifications > 9 ? '9+' : unreadNotifications}
-                </Text>
-              </View>
-            ) : null}
-          </TouchableOpacity>
         </View>
 
         {error ? <ErrorBanner message={error} onRetry={() => void load()} /> : null}
@@ -148,7 +130,7 @@ export function AdminDashboardScreen({ navigation }: { navigation: any }) {
                   </Text>
                 </View>
                 <Text style={[styles.deltaMuted, { color: colors.textMuted }]}>
-                  of {formatINR(metrics.currentMonthCollection + metrics.totalOutstandingAmount)} total
+                  of {formatINR(metrics.currentMonthExpected)} total
                 </Text>
               </View>
 
@@ -218,9 +200,7 @@ export function AdminDashboardScreen({ navigation }: { navigation: any }) {
                     title="Unpaid"
                     value={String(metrics.unpaidStudentsCount)}
                     status={metrics.unpaidStudentsCount > 0 ? 'Pending' : 'Clear'}
-                    statusColor={
-                      metrics.unpaidStudentsCount > 0 ? colors.danger : colors.success
-                    }
+                    statusColor={colors.primary}
                     onPress={() => navigation.navigate('Payments')}
                   />
                 </View>
@@ -258,26 +238,15 @@ export function AdminDashboardScreen({ navigation }: { navigation: any }) {
                   </View>
                 </TouchableOpacity>
 
-                {/* Top-Right: Not Paid Fees (Red highlight) */}
+                {/* Top-Right: Not Paid Fees (Sky Blue highlight) */}
                 <BentoLightTile
                   label="Not Paid Fees"
                   value={String(metrics.unpaidStudentsCount)}
                   badge={metrics.unpaidStudentsCount > 0 ? 'Pending' : 'All Paid'}
-                  badgeBg={
-                    metrics.unpaidStudentsCount > 0 ? colors.dangerBg : colors.successBg
-                  }
-                  badgeColor={
-                    metrics.unpaidStudentsCount > 0 ? colors.danger : colors.success
-                  }
-                  icon={
-                    <UserX
-                      size={15}
-                      color={metrics.unpaidStudentsCount > 0 ? colors.danger : colors.success}
-                    />
-                  }
-                  iconBg={
-                    metrics.unpaidStudentsCount > 0 ? colors.dangerBg : colors.successBg
-                  }
+                  badgeBg={colors.infoBg}
+                  badgeColor={colors.primary}
+                  icon={<UserX size={15} color={colors.primary} />}
+                  iconBg={colors.infoBg}
                   onPress={() => navigation.navigate('Payments')}
                 />
               </View>
@@ -295,19 +264,15 @@ export function AdminDashboardScreen({ navigation }: { navigation: any }) {
                   onPress={() => navigation.navigate('Students')}
                 />
 
-                {/* Bottom-Right: Outstanding Amount (Purple/Red accent) */}
+                {/* Bottom-Right: Outstanding Amount (Sky Blue accent) */}
                 <BentoLightTile
                   label="Outstanding"
                   value={formatINR(metrics.totalOutstandingAmount)}
                   badge={metrics.totalOutstandingAmount > 0 ? 'Pending' : 'Zero'}
-                  badgeBg={
-                    metrics.totalOutstandingAmount > 0 ? colors.dangerBg : colors.infoBg
-                  }
-                  badgeColor={
-                    metrics.totalOutstandingAmount > 0 ? colors.danger : colors.info
-                  }
+                  badgeBg={colors.infoBg}
+                  badgeColor={colors.primary}
                   icon={<TrendingUp size={15} color={colors.primary} />}
-                  iconBg={isDark ? colors.demoBannerBg : '#F3E8FF'}
+                  iconBg={colors.infoBg}
                   onPress={() => navigation.navigate('Payments')}
                 />
               </View>
@@ -344,13 +309,7 @@ export function AdminDashboardScreen({ navigation }: { navigation: any }) {
                 rightText={`${feeRatio}% (${formatINR(metrics.currentMonthCollection)})`}
                 percent={feeRatio}
                 fillColor={colors.primary}
-                trackColor={
-                  metrics.totalOutstandingAmount > 0
-                    ? colors.dangerBg
-                    : isDark
-                    ? colors.cardAlt
-                    : '#EAF5FF'
-                }
+                trackColor={isDark ? colors.cardAlt : '#E0F2FE'}
               />
 
               <View style={{ height: 14 }} />
@@ -512,33 +471,6 @@ const styles = StyleSheet.create({
     letterSpacing: 0.9,
   },
   title: { fontSize: 20, fontWeight: '800', marginTop: 1 },
-  bellBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#0EA5E9',
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 2,
-  },
-  bellBadge: {
-    position: 'absolute',
-    top: -3,
-    right: -2,
-    minWidth: 19,
-    height: 19,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 4,
-    borderWidth: 2,
-    borderColor: '#FFFFFF',
-  },
-  bellBadgeText: { color: '#fff', fontSize: 10, fontWeight: '800' },
   stack: { gap: 14 },
   bentoPanel: {
     borderRadius: radius.xl,
@@ -653,7 +585,7 @@ const styles = StyleSheet.create({
     width: 110,
     height: 110,
     borderRadius: 55,
-    backgroundColor: 'rgba(14, 165, 233, 0.25)',
+    backgroundColor: 'rgba(56, 189, 248, 0.32)',
     top: -30,
     right: -25,
   },
@@ -663,7 +595,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 6,
   },
-  heroTileLabel: { color: '#E9D5FF', fontSize: 12, fontWeight: '700', flex: 1 },
+  heroTileLabel: { color: '#E0F2FE', fontSize: 12, fontWeight: '700', flex: 1 },
   heroTileIcon: {
     width: 30,
     height: 30,

@@ -174,12 +174,14 @@ export interface IDataService {
   getMonthlyBills(filters?: { billingMonth?: string; studentId?: string }): Promise<MonthlyBill[]>;
   generateMonthlyBills(input: GenerateBillsInput, actor: AuthUser): Promise<{ created: number; skipped: number; bills: MonthlyBill[] }>;
   updateMonthlyBill(input: UpdateBillInput, actor: AuthUser): Promise<MonthlyBill>;
+  deleteMonthlyBill(billId: string, actor: AuthUser): Promise<void>;
   markOverdueBills(referenceDate: string, actor: AuthUser): Promise<number>;
 
   // Manual Payments & Adjustments
   getPayments(filters?: { studentId?: string; billingMonth?: string }): Promise<Payment[]>;
   recordManualPayment(input: RecordPaymentInput, actor: AuthUser): Promise<{ payment: Payment; updatedBill: MonthlyBill }>;
   reversePayment(input: ReversePaymentInput, actor: AuthUser): Promise<{ reversedPayment: Payment; updatedBill: MonthlyBill }>;
+  deletePayment(paymentId: string, actor: AuthUser): Promise<void>;
   getPaymentAdjustments(studentId?: string): Promise<PaymentAdjustment[]>;
 
   // Student Fee-Paid Confirmation Requests (Admin manually checks GPay/cash and confirms)

@@ -16,6 +16,7 @@ import {
   VanSettings,
 } from '../types/domain';
 import {
+  buildDueDate,
   formatMonthLabel,
   getCurrentBillingMonth,
   getCurrentTimeDisplay,
@@ -324,26 +325,28 @@ export class MockDataService implements IDataService {
     await this.delay();
     const students = this.state.students;
     const activeStudents = students.filter((s) => s.membershipStatus === 'active');
+    const existingStudentIds = new Set(students.map((s) => s.id));
+    const linkedBills = this.state.bills.filter((b) => existingStudentIds.has(b.studentId));
     const pendingRequests = this.state.requests.filter((r) => r.status === 'pending').length;
     const waitlistedRequests = this.state.requests.filter((r) => r.status === 'waitlisted').length;
     const occupiedSeats = activeStudents.length;
     const totalCapacity = this.state.vanSettings.totalCapacity;
     const availableSeats = Math.max(0, totalCapacity - occupiedSeats);
 
-    const monthBills = this.state.bills.filter((b) => b.billingMonth === currentMonth);
+    const monthBills = linkedBills.filter((b) => b.billingMonth === currentMonth);
     const currentMonthCollection = this.state.payments
       .filter((p) => p.billingMonth === currentMonth && p.status === 'completed')
       .reduce((sum, p) => sum + p.amount, 0);
     const currentMonthExpected = monthBills.reduce((sum, b) => sum + b.totalPayable, 0);
 
-    const totalOutstandingAmount = this.state.bills.reduce(
+    const totalOutstandingAmount = linkedBills.reduce(
       (sum, b) => sum + Math.max(0, b.remainingBalance),
       0
     );
-    const overdueBills = this.state.bills.filter((b) => b.remainingBalance > 0);
+    const overdueBills = linkedBills.filter((b) => b.remainingBalance > 0);
     const overdueAmount = overdueBills.reduce((sum, b) => sum + b.remainingBalance, 0);
     const unpaidStudentsCount = new Set(
-      this.state.bills.filter((b) => b.remainingBalance > 0).map((b) => b.studentId)
+      linkedBills.filter((b) => b.remainingBalance > 0).map((b) => b.studentId)
     ).size;
     const waitingFeeClaimsCount = this.state.feeClaims.filter(
       (c) => c.status === 'waiting'
@@ -495,6 +498,15 @@ export class MockDataService implements IDataService {
       updatedAt: now,
     };
     this.state.pickupStops[idx] = updated;
+
+    // Keep uncollected bills' stop name snapshot in sync when a stop is renamed
+    if (existing.name !== updated.name) {
+      this.state.bills = this.state.bills.map((bill) =>
+        bill.stopIdSnapshot === stopId && bill.amountPaid === 0
+          ? { ...bill, stopNameSnapshot: updated.name, updatedAt: now }
+          : bill
+      );
+    }
 
     // IMPORTANT PRICE MANAGEMENT RULE:
     // Preserve historical pricing, do NOT alter existing payment records or previously generated bills.
@@ -672,6 +684,34 @@ export class MockDataService implements IDataService {
         role: 'student',
         fullName: student.fullName,
         studentId,
+      });
+    }
+
+    // Link new active student to current month's billing cycle if bills already exist
+    const currentMonth = getCurrentBillingMonth();
+    const hasCurrentMonthBills = this.state.bills.some((b) => b.billingMonth === currentMonth);
+    if (student.membershipStatus === 'active' && student.monthlyFee > 0 && hasCurrentMonthBills) {
+      const stop = student.pickupStopId
+        ? this.state.pickupStops.find((p) => p.id === student.pickupStopId)
+        : undefined;
+      const dueDate = buildDueDate(currentMonth, this.state.vanSettings.defaultDueDay);
+      this.state.bills.unshift({
+        id: generateId('bill'),
+        studentId: student.id,
+        billingMonth: currentMonth,
+        stopIdSnapshot: student.pickupStopId,
+        stopNameSnapshot: stop?.name ?? 'Assigned Stop',
+        originalFee: student.monthlyFee,
+        discount: 0,
+        additionalCharges: 0,
+        carryForwardAmount: 0,
+        totalPayable: student.monthlyFee,
+        amountPaid: 0,
+        remainingBalance: student.monthlyFee,
+        dueDate,
+        status: 'unpaid',
+        generatedAt: now,
+        updatedAt: now,
       });
     }
 
@@ -1329,6 +1369,9 @@ export class MockDataService implements IDataService {
     if (!isPositiveAmount(input.amount)) {
       throw new ServiceError('Payment amount must be greater than ₹0.');
     }
+    if (!input.paymentMode || !input.paymentMode.trim()) {
+      throw new ServiceError('Please enter the mode of payment.');
+    }
     if (!isValidIsoDate(input.paymentDate)) {
       throw new ServiceError('Valid payment date is required.');
     }
@@ -1370,7 +1413,7 @@ export class MockDataService implements IDataService {
       billId: bill.id,
       billingMonth: bill.billingMonth,
       amount,
-      paymentMode: input.paymentMode,
+      paymentMode: input.paymentMode.trim(),
       upiReference: input.upiReference?.trim() || undefined,
       paymentDate: input.paymentDate,
       paymentTime: input.paymentTime ?? getCurrentTimeDisplay(),
@@ -1495,6 +1538,61 @@ export class MockDataService implements IDataService {
     return { reversedPayment: { ...reversedPayment }, updatedBill: { ...updatedBill } };
   }
 
+  async deleteMonthlyBill(billId: string, actor: AuthUser): Promise<void> {
+    await this.delay();
+    this.assertAdmin(actor);
+    const bill = this.state.bills.find((b) => b.id === billId);
+    if (!bill) throw new ServiceError('Monthly bill not found.', 'NOT_FOUND');
+
+    const student = this.state.students.find((s) => s.id === bill.studentId);
+    this.state.bills = this.state.bills.filter((b) => b.id !== billId);
+    this.state.payments = this.state.payments.filter((p) => p.billId !== billId);
+    this.state.adjustments = this.state.adjustments.filter((a) => a.billId !== billId);
+
+    this.addAudit(
+      actor,
+      'BILL_DELETED',
+      'monthly_bills',
+      billId,
+      `Deleted ${bill.billingMonth} bill (₹${bill.totalPayable}) for ${student?.fullName ?? bill.studentId}.`
+    );
+  }
+
+  async deletePayment(paymentId: string, actor: AuthUser): Promise<void> {
+    await this.delay();
+    this.assertAdmin(actor);
+    const payment = this.state.payments.find((p) => p.id === paymentId);
+    if (!payment) throw new ServiceError('Payment record not found.', 'NOT_FOUND');
+
+    if (payment.status === 'completed') {
+      const billIdx = this.state.bills.findIndex((b) => b.id === payment.billId);
+      if (billIdx !== -1) {
+        const bill = this.state.bills[billIdx];
+        const nextPaid = Math.max(0, bill.amountPaid - payment.amount);
+        const nextRemaining = Math.max(0, bill.totalPayable - nextPaid);
+        const nextStatus = this.computeBillStatus(bill.totalPayable, nextPaid, bill.dueDate);
+        this.state.bills[billIdx] = {
+          ...bill,
+          amountPaid: nextPaid,
+          remainingBalance: nextRemaining,
+          status: nextStatus,
+          updatedAt: new Date().toISOString(),
+        };
+      }
+    }
+
+    this.state.payments = this.state.payments.filter((p) => p.id !== paymentId);
+    this.state.adjustments = this.state.adjustments.filter((a) => a.paymentId !== paymentId);
+
+    this.addAudit(
+      actor,
+      'PAYMENT_DELETED',
+      'payments',
+      paymentId,
+      `Deleted payment receipt ${payment.receiptNumber} (₹${payment.amount}).`
+    );
+  }
+
   async getPaymentAdjustments(studentId?: string): Promise<PaymentAdjustment[]> {
     await this.delay();
     const list = studentId
@@ -1564,7 +1662,7 @@ export class MockDataService implements IDataService {
       billId: bill.id,
       billingMonth: bill.billingMonth,
       claimedAmount: Math.round(input.claimedAmount),
-      paymentMode: input.paymentMode,
+      paymentMode: input.paymentMode.trim(),
       upiReference: input.upiReference.trim(),
       notes: input.notes?.trim() ?? '',
       status: 'waiting',

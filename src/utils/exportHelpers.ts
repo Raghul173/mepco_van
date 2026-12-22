@@ -4,7 +4,16 @@ import { File, Paths } from 'expo-file-system';
 import { sanitizeCsvCell } from './formatters';
 import { buildExcelWorkbookXml } from './htmlTemplates';
 
-export { buildExcelWorkbookXml, buildPaymentReceiptHtml, buildReportTableHtml } from './htmlTemplates';
+export {
+  buildExcelWorkbookXml,
+  buildMonthlyBusBillHtml,
+  buildPaymentReceiptHtml,
+  buildReportTableHtml,
+} from './htmlTemplates';
+
+export async function printHtmlAsPdf(html: string): Promise<void> {
+  await Print.printAsync({ html });
+}
 
 export async function exportHtmlAsPdfAndShare(html: string, title: string): Promise<void> {
   const { uri } = await Print.printToFileAsync({ html });

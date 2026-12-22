@@ -11,7 +11,7 @@ import { Download, Mail, Receipt, X } from 'lucide-react-native';
 import { useTheme } from '../context/ThemeContext';
 import { Payment, Student, VanSettings } from '../types/domain';
 import { buildPaymentReceiptHtml, exportHtmlAsPdfAndShare } from '../utils/exportHelpers';
-import { formatDateDisplay, formatINR, formatMonthLabel } from '../utils/formatters';
+import { formatDateDisplay, formatINR, formatMonthLabel, formatPaymentMode } from '../utils/formatters';
 import { radius, spacing } from '../theme/theme';
 import { AppModal, StatusBadge } from './ui';
 
@@ -40,14 +40,7 @@ export function ReceiptModal({
 
   if (!payment) return null;
 
-  const modeLabel =
-    payment.paymentMode === 'upi'
-      ? 'GPay / UPI'
-      : payment.paymentMode === 'bank_transfer'
-      ? 'Bank Transfer'
-      : payment.paymentMode === 'cash'
-      ? 'Cash'
-      : 'Other';
+  const modeLabel = formatPaymentMode(payment.paymentMode);
 
   const handleDownloadPdf = async () => {
     if (!settings) return;
@@ -68,7 +61,7 @@ export function ReceiptModal({
   const studentName = student?.fullName ?? payment.studentId;
 
   return (
-    <AppModal visible={visible} title="Receipt Detail" onClose={onClose}>
+    <AppModal visible={visible} title="Payment Details" onClose={onClose}>
       {/* Top Invoice-Style Summary */}
       <View style={styles.heroHeader}>
         <View style={styles.idRow}>
